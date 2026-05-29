@@ -26,6 +26,8 @@ pub mod gameboxes;
 pub mod instances;
 pub mod kv_store;
 pub mod logs;
+pub mod oob_records;
+pub mod oob_tokens;
 pub mod scheduled_tasks;
 pub mod sea_orm_active_enums;
 pub mod settings;

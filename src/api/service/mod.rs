@@ -8,6 +8,7 @@ mod download;
 mod event_calendar;
 mod events;
 mod instances;
+mod oob;
 mod submit;
 mod super_admin;
 mod uploads;
@@ -75,6 +76,30 @@ pub fn config(cfg: &mut ServiceConfig) {
             .service(users::send_reset_email)
             // POST /api/users/reset?token=token
             .service(users::reset_password),
+    );
+
+    cfg.service(
+        scope("/service")
+            // GET/POST/PUT/PATCH/DELETE /api/service/oob?token=xxx
+            .service(oob::collect_oob)
+            // GET/POST/PUT/PATCH/DELETE /api/service/oob/{path}?token=xxx
+            .service(oob::collect_oob_path),
+    );
+
+    cfg.service(
+        scope("/oob")
+            // POST /api/oob/tokens
+            .service(oob::create_oob_token)
+            // GET /api/oob/tokens
+            .service(oob::get_oob_tokens)
+            // PATCH /api/oob/tokens/{token_id}
+            .service(oob::patch_oob_token)
+            // DELETE /api/oob/tokens/{token_id}
+            .service(oob::delete_oob_token)
+            // GET /api/oob/records
+            .service(oob::get_oob_records)
+            // DELETE /api/oob/records/{record_id}
+            .service(oob::delete_oob_record),
     );
 
     cfg.service(
