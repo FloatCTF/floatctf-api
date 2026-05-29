@@ -50,6 +50,10 @@ pub enum Relation {
     Instances,
     #[sea_orm(has_many = "super::logs::Entity")]
     Logs,
+    #[sea_orm(has_many = "super::oob_records::Entity")]
+    OobRecords,
+    #[sea_orm(has_many = "super::oob_tokens::Entity")]
+    OobTokens,
 }
 
 impl Related<super::challenge_solves::Entity> for Entity {
@@ -127,6 +131,18 @@ impl Related<super::instances::Entity> for Entity {
 impl Related<super::logs::Entity> for Entity {
     fn to() -> RelationDef {
         Relation::Logs.def()
+    }
+}
+
+impl Related<super::oob_records::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::OobRecords.def()
+    }
+}
+
+impl Related<super::oob_tokens::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::OobTokens.def()
     }
 }
 

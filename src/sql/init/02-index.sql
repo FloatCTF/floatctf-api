@@ -3,6 +3,23 @@ CREATE UNIQUE INDEX IF NOT EXISTS "idx_users_username" ON "users" ("username");
 
 CREATE UNIQUE INDEX IF NOT EXISTS "idx_users_email" ON "users" ("email");
 
+-- oob 表索引
+CREATE INDEX IF NOT EXISTS "idx_oob_tokens_user_id" ON "oob_tokens" ("user_id");
+
+CREATE INDEX IF NOT EXISTS "idx_oob_tokens_token" ON "oob_tokens" ("token");
+
+CREATE INDEX IF NOT EXISTS "idx_oob_tokens_enabled" ON "oob_tokens" ("enabled");
+
+CREATE INDEX IF NOT EXISTS "idx_oob_records_user_id" ON "oob_records" ("user_id");
+
+CREATE INDEX IF NOT EXISTS "idx_oob_records_token_id" ON "oob_records" ("token_id");
+
+CREATE INDEX IF NOT EXISTS "idx_oob_records_created_at" ON "oob_records" ("created_at" DESC);
+
+CREATE INDEX IF NOT EXISTS "idx_oob_records_user_created_at" ON "oob_records" ("user_id", "created_at" DESC);
+
+CREATE INDEX IF NOT EXISTS "idx_oob_records_token_created_at" ON "oob_records" ("token_id", "created_at" DESC);
+
 -- instances 表索引
 CREATE INDEX IF NOT EXISTS "idx_instances_status" ON "instances" ("status");
 
@@ -77,3 +94,28 @@ CREATE INDEX idx_discussion_likes_discussion ON "discussion_likes"("discussion_i
 
 CREATE INDEX IF NOT EXISTS "idx_kv_store_expires_at"
     ON "kv_store" ("expires_at") WHERE "expires_at" IS NOT NULL;
+
+
+CREATE INDEX IF NOT EXISTS "idx_oob_tokens_user_id"
+    ON "oob_tokens" ("user_id");
+
+CREATE INDEX IF NOT EXISTS "idx_oob_tokens_token"
+    ON "oob_tokens" ("token");
+
+CREATE INDEX IF NOT EXISTS "idx_oob_tokens_enabled"
+    ON "oob_tokens" ("enabled");
+
+CREATE INDEX IF NOT EXISTS "idx_oob_records_user_id"
+    ON "oob_records" ("user_id");
+
+CREATE INDEX IF NOT EXISTS "idx_oob_records_token_id"
+    ON "oob_records" ("token_id");
+
+CREATE INDEX IF NOT EXISTS "idx_oob_records_created_at"
+    ON "oob_records" ("created_at" DESC);
+
+CREATE INDEX IF NOT EXISTS "idx_oob_records_user_created_at"
+    ON "oob_records" ("user_id", "created_at" DESC);
+
+CREATE INDEX IF NOT EXISTS "idx_oob_records_token_created_at"
+    ON "oob_records" ("token_id", "created_at" DESC);
