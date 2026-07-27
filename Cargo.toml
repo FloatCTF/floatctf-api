@@ -17,6 +17,11 @@ aws-config = { version = "1.1.7", features = ["behavior-version-latest"] }
 aws-sdk-s3 = "1.129.0"
 base64 = "0.22.1"
 bollard = "0.19.1"
+chacha20poly1305 = "0.10"
+hex = "0.4"
+hkdf = "0.12"
+hmac = "0.12"
+sha2 = "0.10"
 chrono = { version = "0.4", features = ["serde"] }
 cron = "0.12"
 dotenvy = "0.15"
@@ -53,6 +58,12 @@ tracing-subscriber = { version = "0.3", features = [
 uuid = { version = "1.0", features = ["serde", "v4"] }
 zip = "4.3.0"
 tokio = { version = "1", features = ["fs"] }
+
+[dev-dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "multipart"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+serde_json = "1.0"
+uuid = { version = "1.0", features = ["serde", "v4"] }
 
 [profile.dev]
 opt-level = 0  # 0: 不优化，编译最快（默认）
