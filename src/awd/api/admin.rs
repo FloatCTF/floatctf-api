@@ -32,13 +32,40 @@ pub async fn create_awd_event(
     ctx: ReqCtx,
     body: web::Json<CreateAwdEventRequest>,
 ) -> UniResult<Uuid> {
+    use crate::awd::crypto::AwdCrypto;
+
     let b = body.into_inner();
+    let event_id = Uuid::new_v4();
+
+    // Initialize crypto for token encryption
+    let crypto =
+        AwdCrypto::from_env_secret().map_err(|e| UniError::InternalError(e.to_string()))?;
+
+    // Generate and encrypt event secret
+    let event_secret = AwdCrypto::generate_event_secret();
+    let secret_aad = AwdCrypto::build_aad(event_id, "event_secret");
+    let secret_blob = crypto
+        .encrypt(&event_secret, &secret_aad, 1)
+        .map_err(|e| UniError::InternalError(e.to_string()))?;
+
+    // Generate and encrypt internal tokens
+    let fs_token = AwdCrypto::generate_token();
+    let fs_aad = AwdCrypto::build_aad(event_id, "internal_token");
+    let fs_blob = crypto
+        .encrypt(&fs_token, &fs_aad, 1)
+        .map_err(|e| UniError::InternalError(e.to_string()))?;
+
+    let js_token = AwdCrypto::generate_token();
+    let js_aad = AwdCrypto::build_aad(event_id, "internal_token");
+    let js_blob = crypto
+        .encrypt(&js_token, &js_aad, 1)
+        .map_err(|e| UniError::InternalError(e.to_string()))?;
 
     // Create the awd_events record
     use crate::entity::awd_events;
     let model = awd_events::ActiveModel {
         id: Set(Uuid::new_v4()),
-        event_id: Set(b.event_id),
+        event_id: Set(event_id),
         gamebox_cidr: Set(b.gamebox_cidr),
         wireguard_cidr: Set(b.wireguard_cidr),
         wireguard_interface_name: Set(b.wireguard_interface_name),
@@ -46,8 +73,12 @@ pub async fn create_awd_event(
         flagserver_ip: Set(b.flagserver_ip),
         judgeserver_ip: Set(b.judgeserver_ip),
         round_duration_secs: Set(b.round_duration_secs),
-        event_secret_ciphertext: Set(vec![]), // placeholder — filled by crypto service
-        event_secret_nonce: Set(vec![]),
+        event_secret_ciphertext: Set(secret_blob.ciphertext),
+        event_secret_nonce: Set(secret_blob.nonce),
+        flagserver_token_ciphertext: Set(Some(fs_blob.ciphertext)),
+        flagserver_token_nonce: Set(Some(fs_blob.nonce)),
+        judgeserver_token_ciphertext: Set(Some(js_blob.ciphertext)),
+        judgeserver_token_nonce: Set(Some(js_blob.nonce)),
         ..Default::default()
     };
 
@@ -389,12 +420,46 @@ pub async fn rotate_tokens(
     ctx: ReqCtx,
     path: web::Path<Uuid>,
 ) -> UniResult<()> {
+    use crate::awd::crypto::AwdCrypto;
+    use crate::entity::awd_events;
+
     let event_id = path.into_inner();
-    // Generate new tokens and update DB
-    let _new_fs_token = crate::awd::crypto::AwdCrypto::generate_token();
-    let _new_js_token = crate::awd::crypto::AwdCrypto::generate_token();
-    // TODO: Encrypt with AwdCrypto and store in awd_events
-    // For now, just create the rotation audit record
+
+    // Initialize crypto
+    let crypto =
+        AwdCrypto::from_env_secret().map_err(|e| UniError::InternalError(e.to_string()))?;
+
+    // Generate new tokens
+    let fs_token = AwdCrypto::generate_token();
+    let js_token = AwdCrypto::generate_token();
+
+    // Encrypt tokens
+    let fs_aad = AwdCrypto::build_aad(event_id, "internal_token");
+    let fs_blob = crypto
+        .encrypt(&fs_token, &fs_aad, 1)
+        .map_err(|e| UniError::InternalError(e.to_string()))?;
+
+    let js_aad = AwdCrypto::build_aad(event_id, "internal_token");
+    let js_blob = crypto
+        .encrypt(&js_token, &js_aad, 1)
+        .map_err(|e| UniError::InternalError(e.to_string()))?;
+
+    // Update the event with new encrypted tokens
+    let mut active: awd_events::ActiveModel = awd_events::ActiveModel {
+        id: Set(event_id),
+        ..Default::default()
+    };
+    active.flagserver_token_ciphertext = Set(Some(fs_blob.ciphertext));
+    active.flagserver_token_nonce = Set(Some(fs_blob.nonce));
+    active.judgeserver_token_ciphertext = Set(Some(js_blob.ciphertext));
+    active.judgeserver_token_nonce = Set(Some(js_blob.nonce));
+
+    active
+        .update(ctx.db.get_ref())
+        .await
+        .map_err(|e| UniError::DatabaseError(e.to_string()))?;
+
+    // Create rotation audit record
     let rotation = crate::entity::awd_internal_token_rotations::ActiveModel {
         id: Set(Uuid::new_v4()),
         event_id: Set(event_id),

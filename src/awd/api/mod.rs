@@ -1,9 +1,10 @@
 //! AWD API handlers — admin, player, and internal endpoints.
 
 pub mod admin;
-pub mod player;
-pub mod internal;
+pub mod auth;
 pub mod dto;
+pub mod internal;
+pub mod player;
 
 use actix_web::web;
 

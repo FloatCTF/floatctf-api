@@ -1,4 +1,7 @@
 //! AWD internal API handlers — for FlagServer and JudgeServer communication.
+//!
+//! All endpoints require AwdInternalAuth (Bearer token validated against
+//! encrypted tokens stored in awd_events).
 
 use actix_web::{web, HttpResponse};
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
@@ -8,6 +11,7 @@ use crate::{
     api::{UniError, UniResponse, UniResult},
     awd::{
         AwdError,
+        api::auth::{AwdInternalAuth, AwdInternalPrincipal},
         domain::JudgeTaskStatusExt,
         repo::{event_repo, round_repo, judge_repo, score_repo},
         service::flag_service,
@@ -22,16 +26,21 @@ use actix_web::post;
 
 /// POST /internal/awd/events/{event_id}/flags/issue
 /// Called by FlagServer to issue a flag for a GameBox.
+/// Requires FlagServer token.
 #[post("/internal/awd/events/{event_id}/flags/issue")]
 pub async fn issue_flag(
+    auth: AwdInternalAuth,
     ctx: ReqCtx,
     path: web::Path<Uuid>,
     body: web::Json<IssueFlagInternalRequest>,
 ) -> UniResult<FlagIssueResponse> {
-    let event_id = path.into_inner();
+    // Verify the caller is a FlagServer for this event
+    let event_id = match auth.principal {
+        AwdInternalPrincipal::FlagServer { event_id } => event_id,
+        _ => return Err(UniError::NotEnoughPermission),
+    };
 
-    // Verify internal token (simplified: check Authorization header)
-    // In production, this should validate against the stored flagserver_token
+    let _path_event_id = path.into_inner();
 
     // Get event secret (placeholder — real impl decrypts from DB)
     let awd_event = event_repo::find_by_event_id(ctx.db.get_ref(), event_id)
@@ -69,13 +78,21 @@ pub async fn issue_flag(
 
 /// POST /internal/awd/events/{event_id}/judge/callback
 /// Called by JudgeServer after each task completes.
+/// Requires JudgeServer token.
 #[post("/internal/awd/events/{event_id}/judge/callback")]
 pub async fn judge_callback(
+    auth: AwdInternalAuth,
     ctx: ReqCtx,
     path: web::Path<Uuid>,
     body: web::Json<JudgeCallbackRequest>,
 ) -> UniResult<()> {
-    let event_id = path.into_inner();
+    // Verify the caller is a JudgeServer for this event
+    let event_id = match auth.principal {
+        AwdInternalPrincipal::JudgeServer { event_id } => event_id,
+        _ => return Err(UniError::NotEnoughPermission),
+    };
+
+    let _path_event_id = path.into_inner();
     let cb = body.into_inner();
 
     // Find the judge task
@@ -83,6 +100,11 @@ pub async fn judge_callback(
         .await
         .map_err(|e| UniError::DatabaseError(e.to_string()))?
         .ok_or_else(|| UniError::NotFound("Judge task not found".into()))?;
+
+    // Verify the task belongs to this event
+    if task.event_id != event_id {
+        return Err(UniError::NotEnoughPermission);
+    }
 
     // Don't overwrite terminal states
     if task.status.is_terminal() {
@@ -159,8 +181,10 @@ pub async fn judge_callback(
 }
 
 /// GET /internal/awd/events/{event_id}/health
+/// Requires any valid internal token (FlagServer or JudgeServer).
 #[actix_web::get("/internal/awd/events/{event_id}/health")]
 pub async fn event_health(
+    _auth: AwdInternalAuth,
     ctx: ReqCtx,
     path: web::Path<Uuid>,
 ) -> actix_web::HttpResponse {

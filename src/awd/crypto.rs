@@ -170,6 +170,54 @@ impl AwdCrypto {
     pub fn generate_token() -> Vec<u8> {
         Self::generate_event_secret()
     }
+
+    /// Encrypt plaintext with a specific nonce (for token verification).
+    ///
+    /// Unlike `encrypt`, this accepts a pre-determined nonce so that
+    /// the same plaintext + nonce always produces the same ciphertext,
+    /// enabling constant-time token comparison.
+    pub fn encrypt_with_nonce(
+        &self,
+        plaintext: &[u8],
+        aad: &[u8],
+        nonce: &[u8],
+        key_version: i32,
+    ) -> Result<EncryptedBlob, AwdError> {
+        let cipher = XChaCha20Poly1305::new_from_slice(self.master_key.as_bytes())
+            .map_err(|e| AwdError::Crypto(format!("Cipher init failed: {}", e)))?;
+
+        let nonce = XNonce::from_slice(nonce);
+
+        let ciphertext = cipher
+            .encrypt(nonce, aead_payload(plaintext, aad))
+            .map_err(|e| AwdError::Crypto(format!("Encryption failed: {}", e)))?;
+
+        Ok(EncryptedBlob {
+            ciphertext,
+            nonce: nonce.to_vec(),
+            key_version,
+        })
+    }
+
+    /// Verify a provided token matches the stored encrypted token.
+    ///
+    /// Re-encrypts the provided token with the stored nonce and compares
+    /// the resulting ciphertext using constant-time comparison.
+    /// This avoids decryption overhead and prevents timing side-channels.
+    pub fn is_valid_token(
+        &self,
+        provided_token: &[u8],
+        stored_ciphertext: &[u8],
+        stored_nonce: &[u8],
+        event_id: Uuid,
+    ) -> Result<bool, AwdError> {
+        let aad = Self::build_aad(event_id, "internal_token");
+        let re_encrypted = self.encrypt_with_nonce(provided_token, &aad, stored_nonce, 1)?;
+        if re_encrypted.ciphertext.len() != stored_ciphertext.len() {
+            return Ok(false);
+        }
+        Ok(constant_time_eq(&re_encrypted.ciphertext, stored_ciphertext))
+    }
 }
 
 /// Helper: create AEAD payload with plaintext and associated data.
@@ -178,6 +226,18 @@ fn aead_payload<'a>(ciphertext_or_plaintext: &'a [u8], aad: &'a [u8]) -> chacha2
         msg: ciphertext_or_plaintext,
         aad,
     }
+}
+
+/// Constant-time comparison to prevent timing side-channel attacks.
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
 }
 
 #[cfg(test)]
@@ -278,5 +338,75 @@ mod tests {
         let bad_key = AwdSecret::new(b"short".to_vec());
         let crypto_bad = AwdCrypto::new(bad_key);
         assert!(crypto_bad.encrypt(b"data", b"aad", 1).is_err());
+    }
+
+    #[test]
+    fn test_constant_time_eq_same() {
+        assert!(constant_time_eq(b"hello", b"hello"));
+    }
+
+    #[test]
+    fn test_constant_time_eq_different() {
+        assert!(!constant_time_eq(b"hello", b"world"));
+    }
+
+    #[test]
+    fn test_constant_time_eq_different_length() {
+        assert!(!constant_time_eq(b"hello", b"helloo"));
+    }
+
+    #[test]
+    fn test_encrypt_with_nonce_deterministic() {
+        let crypto = test_crypto();
+        let aad = b"test-aad";
+        let nonce = vec![42u8; 24]; // XChaCha20 nonce is 24 bytes
+
+        let r1 = crypto.encrypt_with_nonce(b"data", aad, &nonce, 1).unwrap();
+        let r2 = crypto.encrypt_with_nonce(b"data", aad, &nonce, 1).unwrap();
+
+        assert_eq!(r1.ciphertext, r2.ciphertext, "Same plaintext+nonce must produce same ciphertext");
+        assert_eq!(r1.nonce, r2.nonce);
+    }
+
+    #[test]
+    fn test_is_valid_token_correct() {
+        let crypto = test_crypto();
+        let event_id = Uuid::new_v4();
+        let aad = AwdCrypto::build_aad(event_id, "internal_token");
+
+        // Encrypt token the same way the admin handler would
+        let token = AwdCrypto::generate_token();
+        let blob = crypto.encrypt(&token, &aad, 1).unwrap();
+
+        // Verify should succeed
+        assert!(crypto.is_valid_token(&token, &blob.ciphertext, &blob.nonce, event_id).unwrap());
+    }
+
+    #[test]
+    fn test_is_valid_token_wrong_token() {
+        let crypto = test_crypto();
+        let event_id = Uuid::new_v4();
+        let aad = AwdCrypto::build_aad(event_id, "internal_token");
+
+        let token = AwdCrypto::generate_token();
+        let wrong_token = AwdCrypto::generate_token();
+        let blob = crypto.encrypt(&token, &aad, 1).unwrap();
+
+        // Wrong token should fail
+        assert!(!crypto.is_valid_token(&wrong_token, &blob.ciphertext, &blob.nonce, event_id).unwrap());
+    }
+
+    #[test]
+    fn test_is_valid_token_wrong_event_id() {
+        let crypto = test_crypto();
+        let event_id = Uuid::new_v4();
+        let wrong_event_id = Uuid::new_v4();
+        let aad = AwdCrypto::build_aad(event_id, "internal_token");
+
+        let token = AwdCrypto::generate_token();
+        let blob = crypto.encrypt(&token, &aad, 1).unwrap();
+
+        // Wrong event_id changes AAD → ciphertext differs → verification fails
+        assert!(!crypto.is_valid_token(&token, &blob.ciphertext, &blob.nonce, wrong_event_id).unwrap());
     }
 }
