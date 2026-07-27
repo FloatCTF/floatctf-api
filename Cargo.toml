@@ -59,7 +59,7 @@ tracing-subscriber = { version = "0.3", features = [
 uuid = { version = "1.0", features = ["serde", "v4"] }
 zip = "4.3.0"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
-tokio = { version = "1", features = ["fs"] }
+tokio = { version = "1", features = ["fs", "time"] }
 
 [dev-dependencies]
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "multipart"] }

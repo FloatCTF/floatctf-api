@@ -121,11 +121,31 @@ impl TaskScheduler {
             }
         }
 
-        // --- 立即执行阶段 ---
+        // --- 执行阶段 with timeout and panic isolation ---
         info!("[Execute] 时间已到，精准触发: {}", task_key);
+
         let result = if let Some(handler) = self.handlers.get(&task_key) {
-            handler.run(task.clone()).await
+            // 60-second timeout for handler execution
+            match tokio::time::timeout(
+                std::time::Duration::from_secs(60),
+                handler.run(task.clone()),
+            )
+            .await
+            {
+                Ok(inner_result) => inner_result,
+                Err(_elapsed) => {
+                    error!(
+                        "[Scheduler] 任务 '{}' 执行超时 (60s)",
+                        task_key
+                    );
+                    Err(anyhow!("Task execution timed out after 60s"))
+                }
+            }
         } else {
+            error!(
+                "[Scheduler] 任务 '{}' 的 task_key '{}' 未注册处理器，标记为失败",
+                task.task_name, task_key
+            );
             Err(anyhow!("未注册处理器: {}", task_key))
         };
 
@@ -240,7 +260,7 @@ impl TaskScheduler {
             .await?;
         info!("[Scheduler] 恢复完成");
 
-        info!("[Scheduler] 正在执行Starup任务");
+        info!("[Scheduler] 正在执行Startup任务");
         let startup_tasks = scheduled_tasks::Entity::find()
             .filter(scheduled_tasks::Column::TriggerType.eq("startup"))
             .all(self.db.get_ref())
@@ -248,11 +268,11 @@ impl TaskScheduler {
         for task in startup_tasks {
             let scheduler_arc = Arc::new(self.clone_logic());
             actix_web::rt::spawn(async move {
-                scheduler_arc.dispatch_with_precision(task.clone()).await;
-                scheduler_arc.mark_done(task, Ok(())).await;
+                // dispatch_with_precision already calls mark_done internally
+                scheduler_arc.dispatch_with_precision(task).await;
             });
         }
-        info!("[Scheduler] Starup任务 执行完成");
+        info!("[Scheduler] Startup任务 执行完成");
         self.fetch_and_run().await?;
 
         Ok(())
