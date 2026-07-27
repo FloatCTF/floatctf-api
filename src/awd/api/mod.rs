@@ -20,7 +20,16 @@ pub fn admin_routes(cfg: &mut web::ServiceConfig) {
             .service(admin::ban_team)
             .service(admin::unban_team)
             .service(admin::adjust_score)
-            .service(admin::admin_reset_gamebox),
+            .service(admin::admin_reset_gamebox)
+            .service(admin::deploy_awd_event)
+            .service(admin::run_precheck)
+            .service(admin::admin_reset_gamebox_v2)
+            .service(admin::get_prechecks)
+            .service(admin::get_judge_batches)
+            .service(admin::archive_event)
+            .service(admin::rotate_tokens)
+            .service(admin::update_network)
+            .service(admin::get_event_scores),
     );
 }
 
@@ -32,7 +41,8 @@ pub fn player_routes(cfg: &mut web::ServiceConfig) {
             .service(player::get_my_gameboxes)
             .service(player::reset_my_gamebox)
             .service(player::submit_flag)
-            .service(player::get_scores),
+            .service(player::get_scores)
+            .service(player::get_wireguard_config),
     );
 }
 
@@ -42,6 +52,7 @@ pub fn internal_routes(cfg: &mut web::ServiceConfig) {
     cfg.service(
         scope("/internal/awd")
             .service(internal::issue_flag)
-            .service(internal::judge_callback),
+            .service(internal::judge_callback)
+            .service(internal::event_health),
     );
 }

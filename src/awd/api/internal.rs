@@ -157,3 +157,26 @@ pub async fn judge_callback(
 
     UniResponse::ok_none().into()
 }
+
+/// GET /internal/awd/events/{event_id}/health
+#[actix_web::get("/internal/awd/events/{event_id}/health")]
+pub async fn event_health(
+    ctx: ReqCtx,
+    path: web::Path<Uuid>,
+) -> actix_web::HttpResponse {
+    let event_id = path.into_inner();
+    match event_repo::find_by_event_id(ctx.db.get_ref(), event_id).await {
+        Ok(Some(event)) => actix_web::HttpResponse::Ok().json(serde_json::json!({
+            "status": "ok",
+            "event_id": event_id,
+            "awd_status": format!("{:?}", event.status),
+            "phase": format!("{:?}", event.phase),
+        })),
+        Ok(None) => actix_web::HttpResponse::NotFound().json(serde_json::json!({
+            "error": "event not found"
+        })),
+        Err(e) => actix_web::HttpResponse::InternalServerError().json(serde_json::json!({
+            "error": e.to_string()
+        })),
+    }
+}

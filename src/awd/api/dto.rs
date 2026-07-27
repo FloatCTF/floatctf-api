@@ -47,6 +47,16 @@ pub struct ResetGameBoxRequest {
     pub instance_id: Uuid,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct NetworkUpdateRequest {
+    pub gamebox_cidr: Option<String>,
+    pub wireguard_cidr: Option<String>,
+    pub wireguard_interface_name: Option<String>,
+    pub wireguard_listen_port: Option<i32>,
+    pub flagserver_ip: Option<String>,
+    pub judgeserver_ip: Option<String>,
+}
+
 // ── Player request DTOs ──
 
 #[derive(Debug, Deserialize)]
