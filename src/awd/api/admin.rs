@@ -238,3 +238,51 @@ pub async fn admin_reset_gamebox(
 
     UniResponse::ok_none().into()
 }
+
+// ── Deployment ──
+
+/// POST /api/admin/awd/events/{event_id}/deploy
+#[post("/awd/events/{event_id}/deploy")]
+pub async fn deploy_awd_event(
+    _admin: SuperAdminJwtGuard,
+    ctx: ReqCtx,
+    path: web::Path<Uuid>,
+) -> UniResult<()> {
+    let event_id = path.into_inner();
+    crate::awd::service::deploy_service::deploy_event(ctx.db.get_ref(), event_id)
+        .await
+        .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
+    UniResponse::ok_none().into()
+}
+
+/// GET /api/admin/awd/events/{event_id}/scores
+#[get("/awd/events/{event_id}/scores")]
+pub async fn get_event_scores(
+    _admin: SuperAdminJwtGuard,
+    ctx: ReqCtx,
+    path: web::Path<Uuid>,
+) -> UniResult<Vec<crate::awd::domain::TeamScore>> {
+    let event_id = path.into_inner();
+
+    use crate::entity::event_teams;
+    let teams = event_teams::Entity::find()
+        .filter(event_teams::Column::EventId.eq(event_id))
+        .all(ctx.db.get_ref())
+        .await
+        .map_err(|e| UniError::DatabaseError(e.to_string()))?;
+
+    let team_info: Vec<(uuid::Uuid, String)> = teams
+        .into_iter()
+        .map(|t| (t.id, t.name))
+        .collect();
+
+    let scores = crate::awd::service::score_service::get_scoreboard(
+        ctx.db.get_ref(),
+        event_id,
+        &team_info,
+    )
+    .await
+    .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
+
+    UniResponse::ok(scores.into()).into()
+}

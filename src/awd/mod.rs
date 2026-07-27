@@ -5,6 +5,7 @@ pub mod service;
 pub mod api;
 pub mod scheduler;
 pub mod system;
+pub mod websocket;
 
 mod error;
 

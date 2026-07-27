@@ -6,3 +6,4 @@ pub mod submission_service;
 pub mod score_service;
 pub mod gamebox_service;
 pub mod wireguard_service;
+pub mod deploy_service;
