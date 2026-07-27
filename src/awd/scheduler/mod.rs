@@ -1,9 +1,273 @@
-//! AWD scheduler — integrates with the existing TaskScheduler for round lifecycle.
+//! AWD scheduler handlers — integrates with the existing TaskScheduler.
+//!
+//! Task keys:
+//! - `awd.round.start` — start a new round
+//! - `awd.round.end` — end the current round (start grace period)
+//! - `awd.event.auto_precheck` — automatic T-1h precheck
+//! - `awd.archive.cleanup` — archive cleanup after retention period
 
-// Phase 11 sub-modules will be added here:
-// pub mod start_event;
-// pub mod start_round;
-// pub mod end_round;
-// pub mod precheck;
-// pub mod judge_grace;
-// pub mod archive_cleanup;
+use crate::db::{WebDb, WebDocker};
+use crate::entity::scheduled_tasks;
+use crate::scheduler::TaskHandler;
+use async_trait::async_trait;
+use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+use serde::Deserialize;
+use tracing::{error, info, warn};
+use uuid::Uuid;
+
+use crate::awd::{
+    domain::{AwdEventStatusExt, AwdPhaseExt},
+    repo::{event_repo, round_repo, judge_repo, ban_repo},
+    service::event_service,
+};
+use crate::entity::sea_orm_active_enums::{AwdEventStatus, AwdPhase, RoundStatus};
+
+/// Payload for round-related tasks.
+#[derive(Debug, Deserialize)]
+struct RoundTaskPayload {
+    event_id: Uuid,
+}
+
+/// Handler: Start a new AWD round.
+pub struct AwdRoundStartHandler {
+    pub db: WebDb,
+    pub docker: WebDocker,
+}
+
+#[async_trait]
+impl TaskHandler for AwdRoundStartHandler {
+    fn task_key(&self) -> &'static str {
+        "awd.round.start"
+    }
+
+    fn trigger_type(&self) -> &'static str {
+        "cron"
+    }
+
+    async fn run(&self, task: scheduled_tasks::Model) -> anyhow::Result<()> {
+        let payload: RoundTaskPayload =
+            serde_json::from_value(task.payload.clone().unwrap_or_default())?;
+        let event_id = payload.event_id;
+
+        info!("[AWD] Starting new round for event {}", event_id);
+
+        // Verify event is running
+        let awd_event = event_repo::find_by_event_id(self.db.get_ref(), event_id)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("AWD event not found"))?;
+
+        if !awd_event.status.is_active() {
+            warn!("[AWD] Event {} is not active, skipping round start", event_id);
+            return Ok(());
+        }
+
+        // Complete the previous round if any
+        if let Some(prev_round) = round_repo::find_active_round(self.db.get_ref(), event_id).await?
+        {
+            // Timeout pending judge tasks from previous round
+            let timed_out = judge_repo::timeout_pending_tasks(self.db.get_ref(), prev_round.id)
+                .await?;
+            info!(
+                "[AWD] Round {} ended. {} tasks timed out.",
+                prev_round.round_number, timed_out
+            );
+
+            round_repo::update_round_status(
+                self.db.get_ref(),
+                prev_round.id,
+                RoundStatus::Completed,
+            )
+            .await?;
+        }
+
+        // Get the latest round number
+        let latest = round_repo::find_latest_round(self.db.get_ref(), event_id).await?;
+        let next_round_number = latest.map(|r| r.round_number + 1).unwrap_or(1);
+
+        // Determine phase (round 1 starts with hardening, subsequent rounds are attack)
+        let phase = if next_round_number == 1 {
+            AwdPhase::Hardening
+        } else {
+            AwdPhase::Attack
+        };
+        let phase_debug = format!("{:?}", phase);
+
+        // Update event phase
+        crate::awd::repo::event_repo::update_phase(self.db.get_ref(), awd_event.id, phase)
+            .await?;
+
+        // Create new round (use the same phase value)
+        let update_phase = if next_round_number == 1 {
+            AwdPhase::Hardening
+        } else {
+            AwdPhase::Attack
+        };
+
+        let now = chrono::Utc::now();
+        let round_end =
+            now + chrono::Duration::seconds(awd_event.round_duration_secs as i64);
+
+        let new_round = round_repo::create_round(
+            self.db.get_ref(),
+            event_id,
+            next_round_number,
+            update_phase,
+            round_end,
+        )
+        .await?;
+
+        info!(
+            "[AWD] Round {} started for event {} (phase: {})",
+            new_round.round_number, event_id, phase_debug
+        );
+
+        // TODO: Create judge batch and dispatch to JudgeServer
+        // TODO: Apply network policy for the new phase
+
+        Ok(())
+    }
+}
+
+/// Handler: End the current AWD round (grace period).
+pub struct AwdRoundEndHandler {
+    pub db: WebDb,
+}
+
+#[async_trait]
+impl TaskHandler for AwdRoundEndHandler {
+    fn task_key(&self) -> &'static str {
+        "awd.round.end"
+    }
+
+    fn trigger_type(&self) -> &'static str {
+        "cron"
+    }
+
+    async fn run(&self, task: scheduled_tasks::Model) -> anyhow::Result<()> {
+        let payload: RoundTaskPayload =
+            serde_json::from_value(task.payload.clone().unwrap_or_default())?;
+        let event_id = payload.event_id;
+
+        info!("[AWD] Ending round for event {}", event_id);
+
+        let active_round = match round_repo::find_active_round(self.db.get_ref(), event_id).await?
+        {
+            Some(r) => r,
+            None => {
+                warn!("[AWD] No active round for event {}", event_id);
+                return Ok(());
+            }
+        };
+
+        // Start grace period
+        round_repo::update_round_status(self.db.get_ref(), active_round.id, RoundStatus::Grace)
+            .await?;
+
+        info!("[AWD] Round {} in grace period for event {}", active_round.round_number, event_id);
+
+        Ok(())
+    }
+}
+
+/// Handler: Grace period ends — complete the round.
+pub struct AwdRoundGraceEndHandler {
+    pub db: WebDb,
+}
+
+#[async_trait]
+impl TaskHandler for AwdRoundGraceEndHandler {
+    fn task_key(&self) -> &'static str {
+        "awd.round.grace_end"
+    }
+
+    fn trigger_type(&self) -> &'static str {
+        "cron"
+    }
+
+    async fn run(&self, task: scheduled_tasks::Model) -> anyhow::Result<()> {
+        let payload: RoundTaskPayload =
+            serde_json::from_value(task.payload.clone().unwrap_or_default())?;
+        let event_id = payload.event_id;
+
+        info!("[AWD] Grace period ending for event {}", event_id);
+
+        // Timeout any remaining pending tasks
+        let active_round = match round_repo::find_active_round(self.db.get_ref(), event_id).await?
+        {
+            Some(r) => r,
+            None => return Ok(()),
+        };
+
+        let timed_out = judge_repo::timeout_pending_tasks(self.db.get_ref(), active_round.id)
+            .await?;
+        info!(
+            "[AWD] Grace ended. {} tasks timed out for round {}.",
+            timed_out, active_round.round_number
+        );
+
+        // Complete the round
+        round_repo::update_round_status(
+            self.db.get_ref(),
+            active_round.id,
+            RoundStatus::Completed,
+        )
+        .await?;
+
+        Ok(())
+    }
+}
+
+/// Handler: Cleanup archived events after retention period.
+pub struct AwdArchiveCleanupHandler {
+    pub db: WebDb,
+    pub docker: WebDocker,
+}
+
+#[async_trait]
+impl TaskHandler for AwdArchiveCleanupHandler {
+    fn task_key(&self) -> &'static str {
+        "awd.archive.cleanup"
+    }
+
+    fn trigger_type(&self) -> &'static str {
+        "cron"
+    }
+
+    async fn run(&self, _task: scheduled_tasks::Model) -> anyhow::Result<()> {
+        info!("[AWD] Running archive cleanup");
+
+        // Find finished events past their retention period
+        use crate::entity::awd_events;
+        use sea_orm::QueryFilter;
+
+        let now = chrono::Utc::now();
+        let retention_cutoff = now - chrono::Duration::hours(168); // default 7 days
+
+        let events = awd_events::Entity::find()
+            .filter(awd_events::Column::Status.eq(AwdEventStatus::Finished))
+            .filter(awd_events::Column::FinishedAt.lte(retention_cutoff))
+            .all(self.db.get_ref())
+            .await?;
+
+        let event_count = events.len();
+        for event in events {
+            info!(
+                "[AWD] Archiving event {} (retention period expired)",
+                event.event_id
+            );
+
+            // TODO: Remove Docker networks, containers, WireGuard interfaces
+            // For now, just mark as archived
+            use sea_orm::{ActiveModelTrait, ActiveValue::Set};
+            let mut active: awd_events::ActiveModel = awd_events::ActiveModel {
+                id: Set(event.id),
+                status: Set(AwdEventStatus::Archived),
+                ..Default::default()
+            };
+            active.update(self.db.get_ref()).await?;
+        }
+
+        info!("[AWD] Archive cleanup complete. {} events archived.", event_count);
+        Ok(())
+    }
+}

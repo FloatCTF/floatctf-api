@@ -35,7 +35,7 @@ lettre = { version = "0.11.19", default-features = false, features = [
 ] }
 minijinja = "2.12.0"
 pnet = "0.35.0"
-sea-orm = { version = "1.1.0", features = [
+sea-orm = { version = "1", features = [
   "macros",
   "runtime-tokio-rustls",
   "sqlx-postgres",
@@ -58,6 +58,7 @@ tracing-subscriber = { version = "0.3", features = [
 ] }
 uuid = { version = "1.0", features = ["serde", "v4"] }
 zip = "4.3.0"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 tokio = { version = "1", features = ["fs"] }
 
 [dev-dependencies]
