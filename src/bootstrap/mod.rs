@@ -136,30 +136,39 @@ pub async fn run() -> std::io::Result<()> {
             .app_data(rustfs.clone())
             .app_data(web::Data::new(log_service.clone()))
             .app_data(web::Data::new(task_scheduler_arc.clone()))
-            .service(
-                web::scope("/api")
-                    .configure(crate::api::service_config)
-                    .service(web::scope("/admin").configure(crate::api::admin_config)),
-            )
-            .configure(crate::awd::api::player_routes)
-            .configure(crate::awd::api::internal_routes)
+            // All routes registered centrally
+            .configure(configure_all_routes)
     })
     .bind((ip, port))?
     .run()
     .await
 }
 
-/// Configure routes on a `ServiceConfig` for integration testing.
+/// Configure ALL routes on a `ServiceConfig` — single source of truth.
 ///
-/// This allows tests to set up the full route tree without starting an HTTP server.
-pub fn configure_routes(cfg: &mut web::ServiceConfig) {
+/// This is used both by the HTTP server and by integration tests.
+/// All route scopes are registered here, not scattered across modules.
+pub fn configure_all_routes(cfg: &mut web::ServiceConfig) {
+    // ── Jeopardy service routes (player-facing) ──
     cfg.service(
         web::scope("/api")
             .configure(crate::api::service_config)
-            .service(web::scope("/admin").configure(crate::api::admin_config)),
+            .service(
+                web::scope("/admin")
+                    .configure(crate::api::admin_config)
+            ),
     );
+
+    // ── AWD player routes ──
     cfg.configure(crate::awd::api::player_routes);
+
+    // ── AWD internal routes (FlagServer / JudgeServer) ──
     cfg.configure(crate::awd::api::internal_routes);
+}
+
+/// Configure routes for integration testing (alias for configure_all_routes).
+pub fn configure_routes(cfg: &mut web::ServiceConfig) {
+    configure_all_routes(cfg);
 }
 
 // ── Private helpers ──
