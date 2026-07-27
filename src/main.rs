@@ -135,6 +135,8 @@ async fn main() -> std::io::Result<()> {
                     .configure(api::service_config)
                     .service(web::scope("/admin").configure(api::admin_config)),
             )
+            .configure(awd::api::player_routes)
+            .configure(awd::api::internal_routes)
         // 将公共 API 放在另一个作用域，不受认证中间件影响
     })
     .bind((ip, port))?

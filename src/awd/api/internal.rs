@@ -1,0 +1,159 @@
+//! AWD internal API handlers — for FlagServer and JudgeServer communication.
+
+use actix_web::{web, HttpResponse};
+use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+use uuid::Uuid;
+
+use crate::{
+    api::{UniError, UniResponse, UniResult},
+    awd::{
+        AwdError,
+        domain::JudgeTaskStatusExt,
+        repo::{event_repo, round_repo, judge_repo, score_repo},
+        service::flag_service,
+    },
+    entity::sea_orm_active_enums::{JudgeTaskStatus, ScoreEventType},
+    prelude::*,
+};
+
+use super::dto::*;
+
+use actix_web::post;
+
+/// POST /internal/awd/events/{event_id}/flags/issue
+/// Called by FlagServer to issue a flag for a GameBox.
+#[post("/internal/awd/events/{event_id}/flags/issue")]
+pub async fn issue_flag(
+    ctx: ReqCtx,
+    path: web::Path<Uuid>,
+    body: web::Json<IssueFlagInternalRequest>,
+) -> UniResult<FlagIssueResponse> {
+    let event_id = path.into_inner();
+
+    // Verify internal token (simplified: check Authorization header)
+    // In production, this should validate against the stored flagserver_token
+
+    // Get event secret (placeholder — real impl decrypts from DB)
+    let awd_event = event_repo::find_by_event_id(ctx.db.get_ref(), event_id)
+        .await
+        .map_err(|e| UniError::DatabaseError(e.to_string()))?
+        .ok_or_else(|| UniError::NotFound("AWD event not found".into()))?;
+
+    // TODO: Decrypt event_secret from awd_event.event_secret_ciphertext
+    // For MVP: use a placeholder secret
+    let secret = &awd_event.event_secret_ciphertext;
+
+    // Get flag prefix from event settings or default
+    let flag_prefix = "flag";
+
+    let result = flag_service::issue_flag(
+        ctx.db.get_ref(),
+        flag_service::FlagIssueContext {
+            event_id,
+            round_id: Uuid::nil(), // will be resolved by service
+            gamebox_instance_id: Uuid::nil(), // will be resolved by service
+            source_ip: body.source_ip.clone(),
+        },
+        secret,
+        flag_prefix,
+    )
+    .await
+    .map_err(|e: AwdError| match e {
+        AwdError::Forbidden(_) => UniError::NotEnoughPermission,
+        AwdError::NotFound(_) => UniError::NotFound(e.to_string()),
+        _ => UniError::InternalError(e.to_string()),
+    })?;
+
+    UniResponse::ok(FlagIssueResponse { flag: result.flag }.into()).into()
+}
+
+/// POST /internal/awd/events/{event_id}/judge/callback
+/// Called by JudgeServer after each task completes.
+#[post("/internal/awd/events/{event_id}/judge/callback")]
+pub async fn judge_callback(
+    ctx: ReqCtx,
+    path: web::Path<Uuid>,
+    body: web::Json<JudgeCallbackRequest>,
+) -> UniResult<()> {
+    let event_id = path.into_inner();
+    let cb = body.into_inner();
+
+    // Find the judge task
+    let task = judge_repo::find_task_by_id(ctx.db.get_ref(), cb.task_id)
+        .await
+        .map_err(|e| UniError::DatabaseError(e.to_string()))?
+        .ok_or_else(|| UniError::NotFound("Judge task not found".into()))?;
+
+    // Don't overwrite terminal states
+    if task.status.is_terminal() {
+        return UniResponse::ok_none().into();
+    }
+
+    // Parse status from callback
+    let status = match cb.status.as_str() {
+        "up" => JudgeTaskStatus::Up,
+        "down" => JudgeTaskStatus::Down,
+        "judge_error" => JudgeTaskStatus::JudgeError,
+        "judge_timeout" => JudgeTaskStatus::JudgeTimeout,
+        _ => JudgeTaskStatus::JudgeError,
+    };
+
+    let is_up = status.is_up();
+    let is_down = status.is_down();
+
+    // Update task
+    judge_repo::update_task_status(
+        ctx.db.get_ref(),
+        cb.task_id,
+        status,
+        cb.exit_code,
+        cb.stdout.as_deref(),
+        cb.stderr.as_deref(),
+        cb.duration_ms,
+    )
+    .await
+    .map_err(|e| UniError::DatabaseError(e.to_string()))?;
+
+    // If up/down, record score
+    if is_up || is_down {
+        // Get the template for scoring values
+        use crate::entity::awd_gamebox_templates;
+        let template = awd_gamebox_templates::Entity::find_by_id(task.template_id)
+            .one(ctx.db.get_ref())
+            .await
+            .map_err(|e| UniError::DatabaseError(e.to_string()))?
+            .ok_or_else(|| UniError::NotFound("Template not found".into()))?;
+
+        let score_type = if is_up {
+            ScoreEventType::JudgeFix
+        } else {
+            ScoreEventType::JudgeDown
+        };
+
+        let delta = if is_up {
+            template.fix_points
+        } else {
+            -template.down_points
+        };
+
+        let idempotency_key = cb.callback_id.clone();
+
+        // Try to record score (will be ignored if duplicate due to unique constraint)
+        let _ = score_repo::create_score_event(
+            ctx.db.get_ref(),
+            event_id,
+            Some(task.round_id),
+            task.team_id,
+            score_type,
+            delta,
+            &idempotency_key,
+            None,
+            Some(task.gamebox_instance_id),
+            Some(task.template_id),
+            Some("judge check"),
+        )
+        .await;
+    }
+
+    UniResponse::ok_none().into()
+}

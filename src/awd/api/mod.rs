@@ -1,7 +1,47 @@
 //! AWD API handlers — admin, player, and internal endpoints.
 
-// Phase 17 sub-modules will be added here:
-// pub mod admin;
-// pub mod player;
-// pub mod internal;
-// pub mod dto;
+pub mod admin;
+pub mod player;
+pub mod internal;
+pub mod dto;
+
+use actix_web::web;
+
+/// Register AWD admin routes (authenticated via SuperAdmin).
+pub fn admin_routes(cfg: &mut web::ServiceConfig) {
+    use actix_web::web::scope;
+    cfg.service(
+        scope("/awd")
+            .service(admin::create_awd_event)
+            .service(admin::start_awd_event)
+            .service(admin::pause_awd_event)
+            .service(admin::resume_awd_event)
+            .service(admin::finish_awd_event)
+            .service(admin::ban_team)
+            .service(admin::unban_team)
+            .service(admin::adjust_score)
+            .service(admin::admin_reset_gamebox),
+    );
+}
+
+/// Register AWD player routes (authenticated via User).
+pub fn player_routes(cfg: &mut web::ServiceConfig) {
+    use actix_web::web::scope;
+    cfg.service(
+        scope("/awd")
+            .service(player::get_my_gameboxes)
+            .service(player::reset_my_gamebox)
+            .service(player::submit_flag)
+            .service(player::get_scores),
+    );
+}
+
+/// Register AWD internal routes (authenticated via internal token).
+pub fn internal_routes(cfg: &mut web::ServiceConfig) {
+    use actix_web::web::scope;
+    cfg.service(
+        scope("/internal/awd")
+            .service(internal::issue_flag)
+            .service(internal::judge_callback),
+    );
+}

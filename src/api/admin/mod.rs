@@ -293,4 +293,7 @@ pub fn config(cfg: &mut ServiceConfig) {
 
     // GET /api/admin/terminal/ws (WebSocket)
     cfg.service(scope("/terminal").service(terminal::terminal_ws));
+
+    // AWD admin routes
+    crate::awd::api::admin_routes(cfg);
 }
