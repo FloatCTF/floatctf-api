@@ -1,15 +1,15 @@
 //! Score event repository.
 
 use sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait,
-    QueryFilter, QueryOrder,
+    ActiveModelTrait, ActiveValue::Set, ColumnTrait, ConnectionTrait, DatabaseConnection,
+    EntityTrait, QueryFilter, QueryOrder,
 };
 use uuid::Uuid;
 
 use crate::entity::{awd_score_events, sea_orm_active_enums::ScoreEventType};
 
 pub async fn create_score_event(
-    db: &DatabaseConnection,
+    db: &impl ConnectionTrait,
     event_id: Uuid,
     round_id: Option<Uuid>,
     team_id: Uuid,

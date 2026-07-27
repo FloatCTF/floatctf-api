@@ -1,8 +1,8 @@
 //! Flag issue and submission repository.
 
 use sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait,
-    QueryFilter,
+    ActiveModelTrait, ActiveValue::Set, ColumnTrait, ConnectionTrait, DatabaseConnection,
+    EntityTrait, QueryFilter,
 };
 use uuid::Uuid;
 
@@ -74,7 +74,7 @@ pub async fn find_issue_by_hash(
 // ── Submissions ──
 
 pub async fn create_submission(
-    db: &DatabaseConnection,
+    db: &impl ConnectionTrait,
     event_id: Uuid,
     round_id: Uuid,
     flag_issue_id: Uuid,
@@ -99,7 +99,7 @@ pub async fn create_submission(
 }
 
 pub async fn has_submission(
-    db: &DatabaseConnection,
+    db: &impl ConnectionTrait,
     event_id: Uuid,
     round_id: Uuid,
     attacker_team_id: Uuid,
