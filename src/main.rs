@@ -1,5 +1,6 @@
 mod api;
 mod auth;
+mod awd;
 mod config;
 mod db;
 mod entity;
