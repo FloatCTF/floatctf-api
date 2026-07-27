@@ -7,3 +7,6 @@ pub mod score_service;
 pub mod gamebox_service;
 pub mod wireguard_service;
 pub mod deploy_service;
+pub mod reset_service;
+pub mod precheck_service;
+pub mod recovery_service;

@@ -286,3 +286,48 @@ pub async fn get_event_scores(
 
     UniResponse::ok(scores.into()).into()
 }
+
+// ── Precheck ──
+
+/// POST /api/admin/awd/events/{event_id}/precheck
+#[post("/awd/events/{event_id}/precheck")]
+pub async fn run_precheck(
+    _admin: SuperAdminJwtGuard,
+    ctx: ReqCtx,
+    path: web::Path<Uuid>,
+) -> UniResult<Uuid> {
+    let event_id = path.into_inner();
+    let run_id = crate::awd::service::precheck_service::run_precheck(
+        ctx.db.get_ref(),
+        event_id,
+        "manual",
+    )
+    .await
+    .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
+    UniResponse::ok(run_id.into()).into()
+}
+
+// ── Reset (admin) ──
+
+/// POST /api/admin/awd/events/{event_id}/gameboxes/{instance_id}/reset
+#[post("/awd/events/{event_id}/gameboxes/{instance_id}/reset")]
+pub async fn admin_reset_gamebox_v2(
+    _admin: SuperAdminJwtGuard,
+    ctx: ReqCtx,
+    path: web::Path<(Uuid, Uuid)>,
+) -> UniResult<()> {
+    let (event_id, instance_id) = path.into_inner();
+    crate::awd::service::reset_service::execute_reset(
+        ctx.db.get_ref(),
+        crate::awd::service::reset_service::ResetContext {
+            event_id,
+            instance_id,
+            team_id: uuid::Uuid::nil(),
+            requested_by: uuid::Uuid::nil(),
+            is_free: true,
+        },
+    )
+    .await
+    .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
+    UniResponse::ok_none().into()
+}
