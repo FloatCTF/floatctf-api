@@ -2,18 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Types of score events in the append-only ledger.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ScoreEventType {
-    Attack,
-    VictimLoss,
-    JudgeFix,
-    JudgeDown,
-    FirstBonus,
-    ResetPenalty,
-    Adjustment,
-}
+/// Re-export SeaORM-generated score event type as canonical.
+pub use crate::entity::sea_orm_active_enums::ScoreEventType;
 
 /// Builder for idempotency keys to prevent duplicate scoring.
 pub struct IdempotencyKey;
