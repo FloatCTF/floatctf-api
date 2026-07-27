@@ -181,7 +181,8 @@ mod tests {
         assert_eq!(cidr.nth_host(0), Some(Ipv4Addr::new(10, 0, 0, 1)));
         assert_eq!(cidr.nth_host(1), Some(Ipv4Addr::new(10, 0, 0, 2)));
         assert_eq!(cidr.nth_host(252), Some(Ipv4Addr::new(10, 0, 0, 253)));
-        assert_eq!(cidr.nth_host(253), None); // 254 - broadcast addr minus network addr
+        assert_eq!(cidr.nth_host(253), Some(Ipv4Addr::new(10, 0, 0, 254))); // last usable
+        assert_eq!(cidr.nth_host(254), None); // would be broadcast
     }
 
     #[test]

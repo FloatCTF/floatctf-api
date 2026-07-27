@@ -79,7 +79,7 @@ mod tests {
     fn test_flag_format() {
         let flag = generate_flag(b"test-secret", "evt-1", "rnd-1", "gbx-1", "flag");
         assert!(flag.starts_with("flag{"), "Flag must start with prefix");
-        assert!(flag.ends_with("}"), "Flag must end with }");
+        assert!(flag.ends_with("}"), "Flag must end with }}");
     }
 
     #[test]
