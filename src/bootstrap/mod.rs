@@ -3,12 +3,17 @@
 //! This module contains the startup logic previously in `main.rs`,
 //! exposed as a library function for integration testing.
 
+pub mod state;
+
 use actix_cors::Cors;
 use actix_web::{App, HttpServer, middleware::Logger, web};
+use std::sync::Arc;
 use tracing::{error, info};
 use tracing_actix_web::TracingLogger;
 
-use crate::{db, log::LogService, scheduler::TaskScheduler};
+use crate::{awd::crypto::AwdCrypto, db, log::LogService, scheduler::TaskScheduler};
+
+pub use state::{AppState, AwdDependencies};
 
 /// Initialize and run the FloatCTF HTTP server.
 ///
@@ -89,6 +94,30 @@ pub async fn run() -> std::io::Result<()> {
         .parse::<u16>()
         .unwrap();
 
+    // Create centralized AppState
+    let app_state = web::Data::new(AppState::new(
+        db.get_ref().clone(),
+        docker.get_ref().clone(),
+        rustfs.get_ref().clone(),
+        log_service.clone(),
+        task_scheduler_arc.clone(),
+    ));
+
+    // Create AWD dependencies
+    let awd_deps = match AwdCrypto::from_env_secret() {
+        Ok(crypto) => web::Data::new(AwdDependencies {
+            crypto: Arc::new(crypto),
+        }),
+        Err(e) => {
+            error!("Failed to initialize AWD crypto: {}. AWD features will be unavailable.", e);
+            web::Data::new(AwdDependencies {
+                crypto: Arc::new(AwdCrypto::new(
+                    crate::awd::crypto::AwdSecret::new(vec![0u8; 32]),
+                )),
+            })
+        }
+    };
+
     info!("Starting server on {}:{}", ip, port);
 
     HttpServer::new(move || {
@@ -98,6 +127,10 @@ pub async fn run() -> std::io::Result<()> {
             .wrap(Logger::default())
             .wrap(TracingLogger::default())
             .wrap(cors)
+            // New centralized state
+            .app_data(app_state.clone())
+            .app_data(awd_deps.clone())
+            // Legacy individual app_data (kept for backward compatibility)
             .app_data(db.clone())
             .app_data(docker.clone())
             .app_data(rustfs.clone())

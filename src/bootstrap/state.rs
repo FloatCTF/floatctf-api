@@ -1,0 +1,59 @@
+//! Application state — centralized dependency container.
+//!
+//! `AppState` holds all shared resources and is injected via `web::Data<AppState>`.
+//! Existing handlers continue to use individual `app_data` entries during migration.
+
+use std::sync::Arc;
+
+use sea_orm::DatabaseConnection;
+
+use crate::awd::crypto::AwdCrypto;
+use crate::log::LogService;
+use crate::scheduler::TaskScheduler;
+
+/// Central application state, shared across all request handlers.
+///
+/// New modules should depend on `web::Data<AppState>` instead of
+/// extracting individual resources from `app_data`.
+#[derive(Clone)]
+pub struct AppState {
+    /// Database connection.
+    pub db: DatabaseConnection,
+    /// Docker client.
+    pub docker: bollard::Docker,
+    /// S3-compatible storage client.
+    pub storage: aws_sdk_s3::Client,
+    /// Structured logging service.
+    pub log: LogService,
+    /// Task scheduler.
+    pub scheduler: Arc<TaskScheduler>,
+}
+
+/// AWD-specific dependencies.
+///
+/// Separated from `AppState` because not all AWD deps are needed by
+/// non-AWD handlers.
+#[derive(Clone)]
+pub struct AwdDependencies {
+    /// Encryption service for AWD secrets and tokens.
+    pub crypto: Arc<AwdCrypto>,
+}
+
+impl AppState {
+    /// Create AppState from individual components.
+    pub fn new(
+        db: DatabaseConnection,
+        docker: bollard::Docker,
+        storage: aws_sdk_s3::Client,
+        log: LogService,
+        scheduler: Arc<TaskScheduler>,
+    ) -> Self {
+        Self {
+            db,
+            docker,
+            storage,
+            log,
+            scheduler,
+        }
+    }
+}
