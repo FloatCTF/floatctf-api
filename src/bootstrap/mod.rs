@@ -18,7 +18,9 @@ use crate::{
     config::seed_default_settings,
     core::AppConfig,
     db,
-    infrastructure::{database, docker, storage},
+    infrastructure::{
+        audit::AuditService, database, docker, realtime::NoopEventPublisher, storage,
+    },
     log::LogService,
 };
 
@@ -86,6 +88,10 @@ pub async fn run() -> std::io::Result<()> {
     // Dynamic DB settings seed (upsert defaults, never overwrite)
     seed_default_settings(&db).await;
     let log_service = LogService::new(db.clone());
+    let audit_service = AuditService::new(log_service.clone());
+    // WS hub not wired yet — Noop is safe; swap for WebSocketEventPublisher later.
+    let publisher: Arc<dyn crate::infrastructure::realtime::EventPublisher> =
+        Arc::new(NoopEventPublisher);
 
     // Initialize scheduler
     let task_scheduler = scheduler::build_task_scheduler(
@@ -116,6 +122,8 @@ pub async fn run() -> std::io::Result<()> {
         docker.get_ref().clone(),
         rustfs.get_ref().clone(),
         log_service.clone(),
+        audit_service,
+        publisher.clone(),
         task_scheduler_arc.clone(),
     ));
 
@@ -123,6 +131,7 @@ pub async fn run() -> std::io::Result<()> {
     let awd_deps = match AwdCrypto::from_secret_bytes(config.auth.jwt_secret.as_bytes()) {
         Ok(crypto) => web::Data::new(AwdDependencies {
             crypto: Arc::new(crypto),
+            publisher: publisher.clone(),
         }),
         Err(e) => {
             error!(
@@ -134,6 +143,7 @@ pub async fn run() -> std::io::Result<()> {
                     0u8;
                     32
                 ]))),
+                publisher: publisher.clone(),
             })
         }
     };

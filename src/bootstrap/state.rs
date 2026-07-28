@@ -9,6 +9,8 @@ use sea_orm::DatabaseConnection;
 
 use crate::awd::crypto::AwdCrypto;
 use crate::core::AppConfig;
+use crate::infrastructure::audit::AuditService;
+use crate::infrastructure::realtime::EventPublisher;
 use crate::log::LogService;
 use crate::scheduler::TaskScheduler;
 
@@ -28,6 +30,10 @@ pub struct AppState {
     pub storage: aws_sdk_s3::Client,
     /// Structured logging service.
     pub log: LogService,
+    /// High-value audit trail.
+    pub audit: AuditService,
+    /// Real-time event publisher (WS hub or noop).
+    pub publisher: Arc<dyn EventPublisher>,
     /// Task scheduler.
     pub scheduler: Arc<TaskScheduler>,
 }
@@ -40,6 +46,8 @@ pub struct AppState {
 pub struct AwdDependencies {
     /// Encryption service for AWD secrets and tokens.
     pub crypto: Arc<AwdCrypto>,
+    /// Same publisher as AppState (shared).
+    pub publisher: Arc<dyn EventPublisher>,
 }
 
 impl AppState {
@@ -50,6 +58,8 @@ impl AppState {
         docker: bollard::Docker,
         storage: aws_sdk_s3::Client,
         log: LogService,
+        audit: AuditService,
+        publisher: Arc<dyn EventPublisher>,
         scheduler: Arc<TaskScheduler>,
     ) -> Self {
         Self {
@@ -58,6 +68,8 @@ impl AppState {
             docker,
             storage,
             log,
+            audit,
+            publisher,
             scheduler,
         }
     }

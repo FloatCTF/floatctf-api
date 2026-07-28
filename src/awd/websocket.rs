@@ -24,6 +24,8 @@ use chrono::Utc;
 use serde::Serialize;
 use uuid::Uuid;
 
+use crate::infrastructure::realtime::RealtimeEvent;
+
 /// An AWD real-time event to be broadcast over WebSocket.
 #[derive(Debug, Clone, Serialize)]
 pub struct AwdEvent {
@@ -48,6 +50,14 @@ impl AwdEvent {
             data,
             timestamp: Utc::now().to_rfc3339(),
         }
+    }
+
+    /// Convert to the platform-wide realtime envelope.
+    pub fn into_realtime(self) -> RealtimeEvent {
+        let mut ev = RealtimeEvent::new(self.event_id, self.event, self.data);
+        ev.sequence = self.sequence;
+        ev.occurred_at = self.timestamp;
+        ev
     }
 }
 

@@ -44,6 +44,21 @@ async fn exec_sql(
     let user = user.into_inner();
     let sql = ss.into_inner().sql;
 
+    // Explicit audit when the dangerous path is actually used (no SQL body stored).
+    crate::infrastructure::audit::AuditService::new(ctx.log.clone())
+        .record(
+            crate::infrastructure::audit::service::AuditAction::UnsafeSqlExecuted,
+            &format!("{} invoked admin SQL endpoint", user.username),
+            serde_json::json!({
+                "sql_len": sql.len(),
+                "sql_prefix": sql.chars().take(32).collect::<String>(),
+            }),
+            None,
+            Some(user.id),
+            Some(&ctx.req),
+        )
+        .await;
+
     // ── Protections when enabled ──
 
     // 1. Length limit
