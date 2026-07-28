@@ -15,7 +15,6 @@ mod scheduled_tasks;
 mod settings;
 mod system;
 mod terminal;
-mod weapons;
 use actix_web::web::{ServiceConfig, scope};
 
 pub fn config(cfg: &mut ServiceConfig) {
@@ -61,14 +60,7 @@ pub fn config(cfg: &mut ServiceConfig) {
             .service(settings::patch_setting),
     );
 
-    cfg.service(
-        scope("weapons")
-            .service(weapons::create_weapon)
-            .service(weapons::delete_weapon)
-            .service(weapons::patch_weapon)
-            .service(weapons::get_weapons)
-            .service(weapons::upload_weapon),
-    );
+    cfg.service(scope("weapons").configure(crate::modules::weapon::configure_admin_routes));
 
     // /api/admin/users + /api/admin/super_admin
     cfg.configure(crate::modules::identity::configure_admin_routes);
