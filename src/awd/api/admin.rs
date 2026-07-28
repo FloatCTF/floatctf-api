@@ -12,12 +12,10 @@ use crate::{
     api::{UniError, UniResponse, UniResult},
     auth::SuperAdminJwtGuard,
     awd::{
-        AwdError,
         domain::AwdEventStatusExt,
-        repo::{ban_repo, event_repo, gamebox_repo, round_repo, score_repo},
-        service::{event_service, gamebox_service, score_service},
+        repo::{ban_repo, event_repo, round_repo},
+        service::{event_service, score_service},
     },
-    entity::sea_orm_active_enums::{AwdEventStatus, AwdPhase},
     prelude::*,
 };
 
@@ -103,7 +101,7 @@ pub async fn start_awd_event(
     let event_id = path.into_inner();
     event_service::start_event(ctx.db.get_ref(), awd.network.as_ref(), event_id)
         .await
-        .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
+        .map_err(UniError::from)?;
     UniResponse::ok_none().into()
 }
 
@@ -118,7 +116,7 @@ pub async fn pause_awd_event(
     let event_id = path.into_inner();
     event_service::pause_event(ctx.db.get_ref(), awd.network.as_ref(), event_id)
         .await
-        .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
+        .map_err(UniError::from)?;
     UniResponse::ok_none().into()
 }
 
@@ -133,7 +131,7 @@ pub async fn resume_awd_event(
     let event_id = path.into_inner();
     event_service::resume_event(ctx.db.get_ref(), awd.network.as_ref(), event_id)
         .await
-        .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
+        .map_err(UniError::from)?;
     UniResponse::ok_none().into()
 }
 
@@ -147,7 +145,7 @@ pub async fn finish_awd_event(
     let event_id = path.into_inner();
     event_service::finish_event(ctx.db.get_ref(), event_id)
         .await
-        .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
+        .map_err(UniError::from)?;
     UniResponse::ok_none().into()
 }
 
@@ -239,7 +237,7 @@ pub async fn adjust_score(
         admin_id,
     )
     .await
-    .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
+    .map_err(UniError::from)?;
 
     UniResponse::ok_none().into()
 }
@@ -265,7 +263,7 @@ pub async fn deploy_awd_event(
         event_id,
     )
     .await
-    .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
+    .map_err(UniError::from)?;
     UniResponse::ok_none().into()
 }
 
@@ -290,7 +288,7 @@ pub async fn get_event_scores(
     let scores =
         crate::awd::service::score_service::get_scoreboard(ctx.db.get_ref(), event_id, &team_info)
             .await
-            .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
+            .map_err(UniError::from)?;
 
     UniResponse::ok(scores.into()).into()
 }
@@ -308,7 +306,7 @@ pub async fn run_precheck(
     let run_id =
         crate::awd::service::precheck_service::run_precheck(ctx.db.get_ref(), event_id, "manual")
             .await
-            .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
+            .map_err(UniError::from)?;
     UniResponse::ok(run_id.into()).into()
 }
 
@@ -335,7 +333,7 @@ pub async fn admin_reset_gamebox(
         },
     )
     .await
-    .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
+    .map_err(UniError::from)?;
     UniResponse::ok_none().into()
 }
 
@@ -421,7 +419,7 @@ pub async fn archive_event(
         event_id,
     )
     .await
-    .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
+    .map_err(UniError::from)?;
     UniResponse::ok_none().into()
 }
 
@@ -500,14 +498,14 @@ pub async fn update_network(
         .ok_or_else(|| UniError::NotFound("AWD event not found".into()))?;
 
     if !awd_event.status.is_configurable() {
-        return Err(UniError::CustomError(
+        return Err(UniError::BadRequest(
             "Cannot update network in current status".into(),
         ));
     }
 
     // Check if network is locked (deployed or later)
     if awd_event.docker_network_id.is_some() {
-        return Err(UniError::CustomError(
+        return Err(UniError::BadRequest(
             "Network is locked after first deployment".into(),
         ));
     }

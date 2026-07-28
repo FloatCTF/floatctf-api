@@ -87,9 +87,10 @@ pub async fn run() -> std::io::Result<()> {
     seed_default_settings(&db).await;
     let log_service = LogService::new(db.clone());
     let audit_service = AuditService::new(log_service.clone());
-    // In-process broadcast hub (WS/SSE can subscribe later via AppState).
-    let publisher: Arc<dyn crate::infrastructure::realtime::EventPublisher> =
+    // In-process broadcast hub (handlers subscribe via concrete hub app_data).
+    let broadcast_hub =
         Arc::new(crate::infrastructure::realtime::BroadcastEventPublisher::new(256));
+    let publisher: Arc<dyn crate::infrastructure::realtime::EventPublisher> = broadcast_hub.clone();
 
     // AWD host network runtime (shared by HTTP + scheduler).
     let awd_network: Arc<dyn crate::awd::infrastructure::network::AwdNetworkRuntime> =
@@ -180,6 +181,8 @@ pub async fn run() -> std::io::Result<()> {
             // New centralized state
             .app_data(app_state.clone())
             .app_data(awd_deps.clone())
+            // Concrete hub for SSE / WS fan-out (subscribe)
+            .app_data(web::Data::from(broadcast_hub.clone()))
             // Legacy individual app_data (kept for backward compatibility)
             .app_data(db.clone())
             .app_data(docker.clone())

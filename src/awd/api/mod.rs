@@ -40,7 +40,8 @@ pub fn player_routes(cfg: &mut web::ServiceConfig) {
         .service(player::reset_my_gamebox)
         .service(player::submit_flag)
         .service(player::get_scores)
-        .service(player::get_wireguard_config);
+        .service(player::get_wireguard_config)
+        .service(player::event_stream);
 }
 
 /// Register AWD internal routes (FlagServer / JudgeServer).

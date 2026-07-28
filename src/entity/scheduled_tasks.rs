@@ -27,6 +27,13 @@ pub struct Model {
     pub description: Option<String>,
     pub enabled: bool,
     pub protected: bool,
+    pub attempt_count: i32,
+    pub max_attempts: i32,
+    pub timeout_secs: Option<i32>,
+    #[sea_orm(column_type = "Text", nullable)]
+    pub last_error: Option<String>,
+    pub locked_at: Option<DateTimeWithTimeZone>,
+    pub heartbeat_at: Option<DateTimeWithTimeZone>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

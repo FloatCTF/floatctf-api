@@ -1,15 +1,14 @@
 //! AWD player-facing API handlers.
 
 use actix_web::{HttpResponse, web};
-use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
+use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 use uuid::Uuid;
 
 use crate::{
     api::{UniError, UniResponse, UniResult},
     auth::UserJwtGuard,
     awd::{
-        AwdError,
-        repo::{event_repo, gamebox_repo, round_repo, score_repo},
+        repo::{gamebox_repo, round_repo},
         service::{flag_service, gamebox_service, score_service, submission_service},
     },
     modules::events::repo,
@@ -82,7 +81,7 @@ pub async fn reset_my_gamebox(
         false, // player reset may cost a free reset or penalty
     )
     .await
-    .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
+    .map_err(UniError::from)?;
 
     UniResponse::ok_none().into()
 }
@@ -115,7 +114,7 @@ pub async fn submit_flag(
         user.id,
     )
     .await
-    .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
+    .map_err(UniError::from)?;
 
     // Get active round
     let round = round_repo::find_active_round(ctx.db.get_ref(), event_id)
@@ -153,7 +152,7 @@ pub async fn submit_flag(
         template.id,
     )
     .await
-    .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
+    .map_err(UniError::from)?;
 
     UniResponse::ok(
         SubmissionResponse {
@@ -188,7 +187,7 @@ pub async fn get_scores(
 
     let scores = score_service::get_scoreboard(ctx.db.get_ref(), event_id, &team_info)
         .await
-        .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
+        .map_err(UniError::from)?;
 
     UniResponse::ok(scores.into()).into()
 }
@@ -225,7 +224,7 @@ pub async fn get_wireguard_config(
         membership.team_id,
     )
     .await
-    .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
+    .map_err(UniError::from)?;
 
     let awd_event = awd_events::Entity::find()
         .filter(awd_events::Column::EventId.eq(event_id))
@@ -262,4 +261,68 @@ pub async fn get_wireguard_config(
     );
 
     UniResponse::ok(super::dto::WireGuardConfigResponse { config }.into()).into()
+}
+
+/// GET /api/awd/events/{event_id}/stream
+///
+/// Server-Sent Events from the in-process `BroadcastEventPublisher` hub.
+/// Clients filter by `event_id` in the envelope; reconnect + REST snapshot
+/// is the responsibility of the frontend (`useAwdEventStream`).
+#[get("/awd/events/{event_id}/stream")]
+pub async fn event_stream(
+    _user: UserJwtGuard,
+    hub: web::Data<crate::infrastructure::realtime::BroadcastEventPublisher>,
+    path: web::Path<Uuid>,
+) -> HttpResponse {
+    use futures_util::stream::unfold;
+
+    let event_id = path.into_inner();
+    let rx = hub.subscribe();
+
+    let body = unfold(
+        (rx, false, event_id),
+        |(mut rx, primed, event_id)| async move {
+            if !primed {
+                return Some((
+                    Ok::<_, actix_web::Error>(web::Bytes::from(": connected\n\n")),
+                    (rx, true, event_id),
+                ));
+            }
+            loop {
+                match rx.recv().await {
+                    Ok(ev) => {
+                        if ev.event_id != event_id {
+                            continue;
+                        }
+                        match serde_json::to_string(&ev) {
+                            Ok(json) => {
+                                return Some((
+                                    Ok(web::Bytes::from(format!("data: {json}\n\n"))),
+                                    (rx, true, event_id),
+                                ));
+                            }
+                            Err(_) => continue,
+                        }
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                        let payload = serde_json::json!({
+                            "type": "stream.lagged",
+                            "event_id": event_id,
+                        });
+                        return Some((
+                            Ok(web::Bytes::from(format!("data: {payload}\n\n"))),
+                            (rx, true, event_id),
+                        ));
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => return None,
+                }
+            }
+        },
+    );
+
+    HttpResponse::Ok()
+        .insert_header((actix_web::http::header::CONTENT_TYPE, "text/event-stream"))
+        .insert_header((actix_web::http::header::CACHE_CONTROL, "no-cache"))
+        .insert_header((actix_web::http::header::CONNECTION, "keep-alive"))
+        .streaming(body)
 }

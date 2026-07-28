@@ -69,6 +69,25 @@ impl From<DbErr> for UniError {
     }
 }
 
+/// Map AWD domain errors to HTTP-facing UniError (prefer over `CustomError`).
+impl From<crate::awd::AwdError> for UniError {
+    fn from(value: crate::awd::AwdError) -> Self {
+        use crate::awd::AwdError;
+        match value {
+            AwdError::NotFound(m) => UniError::NotFound(m),
+            AwdError::Forbidden(_) => UniError::NotEnoughPermission,
+            AwdError::Validation(m) | AwdError::InvalidState(m) | AwdError::Conflict(m) => {
+                UniError::BadRequest(m)
+            }
+            AwdError::Database(m) => UniError::DatabaseError(m),
+            AwdError::Network(m)
+            | AwdError::Docker(m)
+            | AwdError::Crypto(m)
+            | AwdError::Internal(m) => UniError::InternalError(m),
+        }
+    }
+}
+
 pub type UniResult<T> = Result<UniResponse<T>, UniError>;
 
 impl<T> From<UniResponse<T>> for Result<UniResponse<T>, UniError> {
