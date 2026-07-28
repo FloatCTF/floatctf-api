@@ -1,19 +1,25 @@
 //! AWD domain models.
 //!
-//! State machines, CIDR parsing, flag generation, and score idempotency.
-//! Uses SeaORM-generated enums as the authoritative representation.
+//! # Layering
+//!
+//! - **State machines**: extension traits on generated ActiveEnum
+//!   (`event_ext`, `gamebox_ext`, `round_ext`) — single source of transition rules.
+//! - **Value objects**: pure types without SeaORM (`Ipv4Cidr`, flag helpers, scores).
+//! - **Persistence mapping**: `awd::infrastructure::persistence::mapping`.
+//!
+//! Generated entity enums are re-exported here for call-site convenience; they must
+//! never be edited by hand (sea-orm-cli only).
 
 pub mod flag;
 pub mod network;
 pub mod score;
 
-// Re-export SeaORM generated enums as the canonical types
+// Persistence representation of domain state (CLI-generated ActiveEnum).
 pub use crate::entity::sea_orm_active_enums::{
     AwdEventStatus, AwdPhase, BanStatus, GameboxStatus, JudgeTaskStatus, PrecheckStatus,
     RoundStatus, ScoreEventType, WgPeerStatus,
 };
 
-// Extension methods for state transition logic
 mod event_ext;
 mod gamebox_ext;
 mod round_ext;
