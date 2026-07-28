@@ -1,11 +1,7 @@
 //! Admin event HTTP handlers — thin adapters over `modules::events::admin_service`.
 
 use crate::{
-    api::{
-        admin::dto::DeleteItemsRequest,
-        prelude::*,
-        sea_orm_utils::query_query,
-    },
+    api::{admin::dto::DeleteItemsRequest, prelude::*, sea_orm_utils::query_query},
     entity::events,
     modules::events::admin_service::{self as svc},
     prelude::*,
@@ -159,8 +155,7 @@ pub async fn get_report(
     let admin = admin.into_inner();
     let event_id = event_id.into_inner();
 
-    let (event, s3_key) =
-        svc::export_writeup_report(&ctx.db, &ctx.rustfs, event_id).await?;
+    let (event, s3_key) = svc::export_writeup_report(&ctx.db, &ctx.rustfs, event_id).await?;
 
     let message = format!(
         "{} export event {} all wirteup!",

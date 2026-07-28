@@ -67,8 +67,7 @@ pub async fn get_event_instances(
     id: Path<Uuid>,
 ) -> UniResult<Vec<EventInstanceResult>> {
     let user = user.into_inner();
-    let result =
-        svc::list_event_instances(ctx.db.clone(), ctx.docker.clone(), *id, user).await?;
+    let result = svc::list_event_instances(ctx.db.clone(), ctx.docker.clone(), *id, user).await?;
     UniResponse::ok(result.into()).into()
 }
 
@@ -297,4 +296,3 @@ pub async fn get_own_wp(
     .map_err(|e| UniError::InternalError(format!("Failed to generate signed URL: {}", e)))?;
     UniResponse::ok(Some(signed_url)).into()
 }
-

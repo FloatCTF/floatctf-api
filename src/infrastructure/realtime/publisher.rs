@@ -123,7 +123,10 @@ impl BroadcastEventPublisher {
     }
 
     /// Send without allocating a new sequence (caller must set sequence if needed).
-    fn raw_send(&self, event: RealtimeEvent) -> Result<usize, tokio::sync::broadcast::error::SendError<RealtimeEvent>> {
+    fn raw_send(
+        &self,
+        event: RealtimeEvent,
+    ) -> Result<usize, tokio::sync::broadcast::error::SendError<RealtimeEvent>> {
         self.tx.send(event)
     }
 
@@ -365,10 +368,7 @@ impl EventPublisher for HybridEventPublisher {
 /// - `REALTIME_REDIS_CHANNEL` — optional, default `floatctf:realtime`
 pub fn build_realtime_from_env(
     capacity: usize,
-) -> (
-    Arc<BroadcastEventPublisher>,
-    Arc<dyn EventPublisher>,
-) {
+) -> (Arc<BroadcastEventPublisher>, Arc<dyn EventPublisher>) {
     let hub = Arc::new(BroadcastEventPublisher::new(capacity));
     let redis_url = std::env::var("REALTIME_REDIS_URL").ok();
     let channel = std::env::var("REALTIME_REDIS_CHANNEL").ok();
@@ -458,11 +458,9 @@ mod tests {
         let mut rx = hub.subscribe();
         let hybrid = HybridEventPublisher::new(hub.clone(), None);
         // Simulate remote node injecting via Redis path.
-        hybrid.local.inject_local(RealtimeEvent::new(
-            Uuid::nil(),
-            "score.changed",
-            json!({}),
-        ));
+        hybrid
+            .local
+            .inject_local(RealtimeEvent::new(Uuid::nil(), "score.changed", json!({})));
         let got = rx.recv().await.unwrap();
         assert_eq!(got.event_type, "score.changed");
     }

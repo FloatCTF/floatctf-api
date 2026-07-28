@@ -199,10 +199,7 @@ pub async fn get_event(db: &DatabaseConnection, event_id: Uuid) -> Result<events
         .ok_or(UniError::NotFound(format!(" {} not exist", event_id)))
 }
 
-pub async fn delete_events(
-    db: &DatabaseConnection,
-    id_list: Vec<Uuid>,
-) -> Result<u64, UniError> {
+pub async fn delete_events(db: &DatabaseConnection, id_list: Vec<Uuid>) -> Result<u64, UniError> {
     let deleted = events::Entity::delete_many()
         .filter(events::Column::Id.is_in(id_list))
         .exec(db)
@@ -515,9 +512,11 @@ pub async fn export_writeup_report(
                     UniError::CustomError(format!("Failed to get writeup from S3: {}", e))
                 })?;
 
-            let body = obj.body.collect().await.map_err(|e| {
-                UniError::CustomError(format!("Failed to read S3 body: {}", e))
-            })?;
+            let body = obj
+                .body
+                .collect()
+                .await
+                .map_err(|e| UniError::CustomError(format!("Failed to read S3 body: {}", e)))?;
             let file_bytes: Vec<u8> = body.to_vec();
 
             zip.start_file(&s3_key, FileOptions::<()>::default())

@@ -225,15 +225,12 @@ pub async fn list_event_challenges(
                 .await
                 .map_err(|e| UniError::CustomError(format!("{}", e)))?;
 
-            let current_points = calculate_next_dynamic_score(
-                db.get_ref(),
-                event_challenge.points,
-                solved_count,
-            )
-            .await
-            .map_err(|e| {
-                UniError::CustomError(format!("calculate_next_dynamic_score error: {}", e))
-            })?;
+            let current_points =
+                calculate_next_dynamic_score(db.get_ref(), event_challenge.points, solved_count)
+                    .await
+                    .map_err(|e| {
+                        UniError::CustomError(format!("calculate_next_dynamic_score error: {}", e))
+                    })?;
             result.push(EventChallengeResult {
                 challenge: c,
                 current_points,
@@ -497,7 +494,11 @@ pub async fn join_event(
     Ok((event, eu))
 }
 
-pub async fn leave_event(db: &WebDb, event_id: Uuid, user_id: Uuid) -> Result<(events::Model, u64), UniError> {
+pub async fn leave_event(
+    db: &WebDb,
+    event_id: Uuid,
+    user_id: Uuid,
+) -> Result<(events::Model, u64), UniError> {
     let event = events::Entity::find_by_id(event_id)
         .filter(events::Column::Hidden.eq(false))
         .one(db.get_ref())
@@ -635,5 +636,3 @@ pub fn player_event_filter_mappings() -> [FilterMapping; 4] {
         },
     ]
 }
-
-
