@@ -25,7 +25,7 @@ use crate::{
         sea_orm_active_enums::{EventTeamMemberRole, EventType},
         users,
     },
-    modules::events::player_service::{get_scoreboard, get_trend},
+    modules::event::common::application::player_service::{get_scoreboard, get_trend},
     modules::submissions::scoring::calculate_next_dynamic_score,
     strategies::event::{ScoreboardItem, TrendItem},
 };

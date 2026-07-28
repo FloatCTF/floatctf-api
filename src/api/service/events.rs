@@ -1,4 +1,4 @@
-//! Player event HTTP handlers — thin adapters over `modules::events::player_service`.
+//! Player event HTTP handlers — thin adapters over `modules::event::common::application::player_service`.
 
 use crate::api::dto::{
     EventAnnouncementsDto, EventTeamsDto, EventUsersDto, InstancesDto, map_dto_vec,
@@ -6,12 +6,12 @@ use crate::api::dto::{
 use crate::{
     api::{apply_filters, prelude::*, service::download::generate_presigned_download_url},
     entity::{event_announcements, event_teams, event_users, events, instances},
-    modules::events::player_service::{self as svc},
+    modules::event::common::application::player_service::{self as svc},
     prelude::*,
 };
 
 // Re-export DTOs / adapters for other handlers (admin dashboard, etc.).
-pub use crate::modules::events::player_service::{
+pub use crate::modules::event::common::application::player_service::{
     CreateUserTeam, EventChallengeResult, EventInfo, EventInstanceResult, EventStatus,
     EventTeamMemberResult, EventTeamResult, get_scoreboard as __get_scoreboard,
     get_trend as __get_trend,

@@ -11,7 +11,7 @@ use crate::{
         repo::{gamebox_repo, round_repo},
         service::{flag_service, gamebox_service, score_service, submission_service},
     },
-    modules::events::repo,
+    modules::event::common::infrastructure::event_repository as repo,
     prelude::*,
 };
 

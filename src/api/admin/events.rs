@@ -1,15 +1,15 @@
-//! Admin event HTTP handlers — thin adapters over `modules::events::admin_service`.
+//! Admin event HTTP handlers — thin adapters over `modules::event::common::application::admin_service`.
 
 use crate::api::dto::{EventsDto, map_dto_vec};
 use crate::{
     api::{admin::dto::DeleteItemsRequest, prelude::*, sea_orm_utils::query_query},
     entity::events,
-    modules::events::admin_service::{self as svc},
+    modules::event::common::application::admin_service::{self as svc},
     prelude::*,
 };
 
 // Re-export DTOs so external imports of admin event types keep working.
-pub use crate::modules::events::admin_service::{
+pub use crate::modules::event::common::application::admin_service::{
     CreateEventRequest, DataEventChallenge, DataEventChallengeSolve, DataPresent,
     PatchEventRequest, ReportTeam, ReportUser,
 };
