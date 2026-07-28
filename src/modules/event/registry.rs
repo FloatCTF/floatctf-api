@@ -15,9 +15,9 @@ use super::jeopardy::application::{
 };
 use super::jeopardy::domain::scoreboard::ScoreboardItem;
 use super::jeopardy::domain::trend::TrendItem;
-use super::jeopardy_practice::JeopardyPracticeServices;
-use super::jeopardy_single::JeopardySingleServices;
-use super::jeopardy_team::JeopardyTeamServices;
+use super::jeopardy::modes::{
+    JeopardyPracticeServices, JeopardySingleServices, JeopardyTeamServices,
+};
 
 /// Mode service entry points for all competition types.
 #[derive(Clone, Default)]
