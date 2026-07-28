@@ -157,6 +157,26 @@ impl AwdCrypto {
         format!("{}:{}", event_id, field_name).into_bytes()
     }
 
+    /// Decrypt the event_secret field used for deterministic Flag generation.
+    ///
+    /// AAD must match encrypt at create time: `event_id:event_secret`.
+    pub fn decrypt_event_secret(
+        &self,
+        event_id: Uuid,
+        ciphertext: &[u8],
+        nonce: &[u8],
+        key_version: i32,
+    ) -> Result<Vec<u8>, AwdError> {
+        self.decrypt(
+            &EncryptedBlob {
+                ciphertext: ciphertext.to_vec(),
+                nonce: nonce.to_vec(),
+                key_version,
+            },
+            &Self::build_aad(event_id, "event_secret"),
+        )
+    }
+
     /// Generate a new random event secret (32 bytes).
     pub fn generate_event_secret() -> Vec<u8> {
         use chacha20poly1305::aead::OsRng;
@@ -266,6 +286,25 @@ mod tests {
         let decrypted = crypto.decrypt(&blob, &aad).unwrap();
 
         assert_eq!(decrypted, plaintext.to_vec());
+    }
+
+    #[test]
+    fn decrypt_event_secret_matches_create_path_aad() {
+        let crypto = test_crypto();
+        let event_id = Uuid::new_v4();
+        let secret = AwdCrypto::generate_event_secret();
+        let aad = AwdCrypto::build_aad(event_id, "event_secret");
+        let blob = crypto.encrypt(&secret, &aad, 1).unwrap();
+        let out = crypto
+            .decrypt_event_secret(event_id, &blob.ciphertext, &blob.nonce, 1)
+            .unwrap();
+        assert_eq!(out, secret);
+        // Wrong field name must fail (same as wrong AAD).
+        assert!(
+            crypto
+                .decrypt(&blob, &AwdCrypto::build_aad(event_id, "ssh_password"),)
+                .is_err()
+        );
     }
 
     #[test]

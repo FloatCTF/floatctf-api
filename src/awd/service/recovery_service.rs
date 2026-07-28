@@ -1,43 +1,31 @@
 //! Startup recovery — reconcile platform state with Docker after restart.
-//!
-//! # Recovery sequence
-//!
-//! 1. Find all active AWD events
-//! 2. For each: list Docker containers with AWD labels
-//! 3. Compare with DB instances
-//!    - DB has + Docker has → update container_id, mark ready
-//!    - DB has + Docker missing → mark missing (auto-recreate if possible)
-//!    - DB missing + Docker has → record orphan
-//! 4. Restore WireGuard interfaces from DB
-//! 5. Restore firewall rules from DB
-//! 6. Mark runtime as healthy
-//!
-//! # Network error handling
-//!
-//! If firewall rule application fails:
-//! - Keep existing rules
-//! - Set event to `network_error`
-//! - Auto-pause the event
-//! - Stop FlagServer, JudgeServer, submissions
-//! - Notify admin
 
 use sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait,
-    PaginatorTrait, QueryFilter,
+    ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter,
 };
 use tracing::{error, info, warn};
 use uuid::Uuid;
 
-use crate::awd::{AwdError, AwdResult, domain::AwdEventStatusExt, repo::event_repo};
+use crate::awd::{
+    AwdError, AwdResult,
+    crypto::{AwdCrypto, EncryptedBlob},
+    domain::Ipv4Cidr,
+    infrastructure::network::{AwdNetworkRuntime, EventNetworkIdentity, WireGuardDesiredState},
+    repo::event_repo,
+    service::network_policy_service,
+};
 use crate::entity::{
     awd_events, awd_gamebox_instances,
     sea_orm_active_enums::{AwdEventStatus, GameboxStatus},
 };
+use fcmc::AwdContainerRuntime;
 
 /// Run recovery for all active AWD events on startup.
 pub async fn recover_all(
     db: &DatabaseConnection,
-    containers: &dyn fcmc::AwdContainerRuntime,
+    containers: &dyn AwdContainerRuntime,
+    network: &dyn AwdNetworkRuntime,
+    crypto: &AwdCrypto,
 ) -> AwdResult<u32> {
     let active_events = event_repo::find_active_events(db)
         .await
@@ -46,7 +34,7 @@ pub async fn recover_all(
     let mut recovered = 0u32;
 
     for event in &active_events {
-        match recover_event(db, containers, event).await {
+        match recover_event(db, containers, network, crypto, event).await {
             Ok(n) => {
                 recovered += n;
                 info!(
@@ -59,7 +47,6 @@ pub async fn recover_all(
                     "[Recovery] Failed to recover event {}: {}",
                     event.event_id, e
                 );
-                // Don't stop other events from recovering
             }
         }
     }
@@ -77,12 +64,14 @@ pub async fn recover_all(
 /// Recover a single AWD event's resources.
 async fn recover_event(
     db: &DatabaseConnection,
-    containers: &dyn fcmc::AwdContainerRuntime,
+    containers: &dyn AwdContainerRuntime,
+    network: &dyn AwdNetworkRuntime,
+    crypto: &AwdCrypto,
     event: &awd_events::Model,
 ) -> AwdResult<u32> {
     let mut recovered = 0u32;
 
-    // List live Docker containers for this event (by AWD labels).
+    // ── 1. Reconcile GameBox containers ──
     let live = containers
         .list_event_containers(event.event_id)
         .await
@@ -113,7 +102,6 @@ async fn recover_event(
                 recovered += 1;
             }
             Some(_) | None => {
-                // Expected container missing or stopped
                 if matches!(
                     instance.status,
                     GameboxStatus::Ready
@@ -138,7 +126,60 @@ async fn recover_event(
         }
     }
 
-    // WireGuard + firewall restore remain host-side TODOs.
+    // ── 2. Restore WireGuard interface from encrypted key material ──
+    if let (Some(ct), Some(nonce)) = (
+        &event.wg_server_private_key_ciphertext,
+        &event.wg_server_private_key_nonce,
+    ) {
+        let blob = EncryptedBlob {
+            ciphertext: ct.clone(),
+            nonce: nonce.clone(),
+            key_version: event.key_version,
+        };
+        let aad = AwdCrypto::build_aad(event.event_id, "wg_server_private_key");
+        match crypto.decrypt(&blob, &aad) {
+            Ok(pk_bytes) => {
+                let private_key =
+                    String::from_utf8(pk_bytes).map_err(|e| AwdError::Crypto(e.to_string()))?;
+                let prefix = event.wireguard_cidr.split('/').nth(1).unwrap_or("16");
+                let server_host = Ipv4Cidr::parse(&event.wireguard_cidr)
+                    .ok()
+                    .and_then(|c| c.nth_host(0))
+                    .map(|ip| ip.to_string())
+                    .unwrap_or_else(|| "10.1.0.1".into());
+                network
+                    .ensure_wireguard(WireGuardDesiredState {
+                        interface: event.wireguard_interface_name.clone(),
+                        private_key,
+                        listen_port: event.wireguard_listen_port as u16,
+                        address: format!("{server_host}/{prefix}"),
+                    })
+                    .await?;
+                recovered += 1;
+            }
+            Err(e) => {
+                return Err(AwdError::Crypto(format!(
+                    "failed to decrypt WG private key for recovery: {e}"
+                )));
+            }
+        }
+    } else {
+        warn!(
+            "[Recovery] Event {} has no WG server key material — skip interface restore",
+            event.event_id
+        );
+    }
+
+    // ── 3. Restore firewall for current phase ──
+    network_policy_service::apply_phase_policy(db, network, event.event_id, event.phase.clone())
+        .await?;
+    let _ = network
+        .clear_event_connections(EventNetworkIdentity {
+            event_id: event.event_id,
+            gamebox_cidr: event.gamebox_cidr.clone(),
+        })
+        .await;
+    recovered += 1;
 
     Ok(recovered)
 }
@@ -158,7 +199,6 @@ pub async fn handle_network_error(
         .await
         .map_err(|e| AwdError::Database(e.to_string()))?;
 
-    // Also pause the active round if any
     if let Some(round) = crate::awd::repo::round_repo::find_active_round(db, event_id)
         .await
         .map_err(|e| AwdError::Database(e.to_string()))?

@@ -42,17 +42,24 @@ pub async fn issue_flag(
 
     let _path_event_id = path.into_inner();
 
-    // Get event secret (placeholder — real impl decrypts from DB)
     let awd_event = event_repo::find_by_event_id(ctx.db.get_ref(), event_id)
         .await
         .map_err(|e| UniError::DatabaseError(e.to_string()))?
         .ok_or_else(|| UniError::NotFound("AWD event not found".into()))?;
 
-    // TODO: Decrypt event_secret from awd_event.event_secret_ciphertext
-    // For MVP: use a placeholder secret
-    let secret = &awd_event.event_secret_ciphertext;
+    // Decrypt event-bound secret (AAD = event_id:event_secret) for deterministic flags.
+    use crate::awd::crypto::AwdCrypto;
+    let crypto =
+        AwdCrypto::from_env_secret().map_err(|e| UniError::InternalError(e.to_string()))?;
+    let secret = crypto
+        .decrypt_event_secret(
+            event_id,
+            &awd_event.event_secret_ciphertext,
+            &awd_event.event_secret_nonce,
+            awd_event.key_version,
+        )
+        .map_err(|e| UniError::InternalError(format!("event_secret decrypt failed: {e}")))?;
 
-    // Get flag prefix from event settings or default
     let flag_prefix = "flag";
 
     let result = flag_service::issue_flag(
@@ -63,7 +70,7 @@ pub async fn issue_flag(
             gamebox_instance_id: Uuid::nil(), // will be resolved by service
             source_ip: body.source_ip.clone(),
         },
-        secret,
+        &secret,
         flag_prefix,
     )
     .await

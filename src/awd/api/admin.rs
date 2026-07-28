@@ -417,6 +417,7 @@ pub async fn archive_event(
     crate::awd::service::archive_service::archive_event(
         ctx.db.get_ref(),
         awd.containers.as_ref(),
+        awd.network.as_ref(),
         event_id,
     )
     .await

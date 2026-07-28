@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use anyhow::Result;
+use fcmc::DockerRuntime;
 use tracing::info;
 
 use crate::{
@@ -39,15 +40,21 @@ pub async fn build_task_scheduler(
         Arc::new(AwdAutoPrecheckHandler { db: db.clone() }),
         Arc::new(AwdEventStartHandler {
             db: db.clone(),
-            network,
+            network: network.clone(),
         }),
         Arc::new(AwdRoundStartHandler {
             db: db.clone(),
             docker: docker.clone(),
+            network: network.clone(),
         }),
         Arc::new(AwdRoundEndHandler { db: db.clone() }),
         Arc::new(AwdRoundGraceEndHandler { db: db.clone() }),
-        Arc::new(AwdArchiveCleanupHandler { db, docker }),
+        Arc::new(AwdArchiveCleanupHandler {
+            db,
+            docker: docker.clone(),
+            network,
+            containers: Arc::new(DockerRuntime::new(docker.get_ref().clone())),
+        }),
     ];
 
     for handler in handlers {

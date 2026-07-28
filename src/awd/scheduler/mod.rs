@@ -20,10 +20,13 @@ use uuid::Uuid;
 use crate::awd::{
     crypto::{AwdCrypto, EncryptedBlob},
     domain::AwdEventStatusExt,
+    infrastructure::network::AwdNetworkRuntime,
     repo::{event_repo, judge_repo, round_repo},
-    service::{event_service, judge_service},
+    service::{event_service, judge_service, network_policy_service},
 };
 use crate::entity::sea_orm_active_enums::{AwdEventStatus, AwdPhase, RoundStatus};
+use fcmc::AwdContainerRuntime;
+use std::sync::Arc;
 
 /// Payload for round-related tasks.
 #[derive(Debug, Deserialize)]
@@ -93,6 +96,7 @@ impl TaskHandler for AwdEventStartHandler {
 pub struct AwdRoundStartHandler {
     pub db: WebDb,
     pub docker: WebDocker,
+    pub network: Arc<dyn AwdNetworkRuntime>,
 }
 
 #[async_trait]
@@ -155,14 +159,8 @@ impl TaskHandler for AwdRoundStartHandler {
         let phase_debug = format!("{:?}", phase);
 
         // Update event phase
-        crate::awd::repo::event_repo::update_phase(self.db.get_ref(), awd_event.id, phase).await?;
-
-        // Create new round (use the same phase value)
-        let update_phase = if next_round_number == 1 {
-            AwdPhase::Hardening
-        } else {
-            AwdPhase::Attack
-        };
+        crate::awd::repo::event_repo::update_phase(self.db.get_ref(), awd_event.id, phase.clone())
+            .await?;
 
         let now = chrono::Utc::now();
         let round_end = now + chrono::Duration::seconds(awd_event.round_duration_secs as i64);
@@ -171,7 +169,7 @@ impl TaskHandler for AwdRoundStartHandler {
             self.db.get_ref(),
             event_id,
             next_round_number,
-            update_phase,
+            phase.clone(),
             round_end,
         )
         .await?;
@@ -180,6 +178,15 @@ impl TaskHandler for AwdRoundStartHandler {
             "[AWD] Round {} started for event {} (phase: {})",
             new_round.round_number, event_id, phase_debug
         );
+
+        // Same path as start/pause/resume: phase firewall + conntrack flush.
+        network_policy_service::apply_phase_policy(
+            self.db.get_ref(),
+            self.network.as_ref(),
+            event_id,
+            phase,
+        )
+        .await?;
 
         let token_ciphertext = awd_event
             .judgeserver_token_ciphertext
@@ -205,8 +212,6 @@ impl TaskHandler for AwdRoundStartHandler {
         let judgeserver_url = format!("http://{}:8082", awd_event.judgeserver_ip);
         judge_service::dispatch_batch(self.db.get_ref(), batch_id, &judgeserver_url, &token)
             .await?;
-
-        // TODO: Apply network policy for the new phase
 
         Ok(())
     }
@@ -298,6 +303,8 @@ impl TaskHandler for AwdRoundGraceEndHandler {
 pub struct AwdArchiveCleanupHandler {
     pub db: WebDb,
     pub docker: WebDocker,
+    pub network: Arc<dyn AwdNetworkRuntime>,
+    pub containers: Arc<dyn AwdContainerRuntime>,
 }
 
 #[async_trait]
@@ -313,7 +320,6 @@ impl TaskHandler for AwdArchiveCleanupHandler {
     async fn run(&self, _task: scheduled_tasks::Model) -> anyhow::Result<()> {
         info!("[AWD] Running archive cleanup");
 
-        // Find finished events past their retention period
         use crate::entity::awd_events;
         use sea_orm::QueryFilter;
 
@@ -332,16 +338,13 @@ impl TaskHandler for AwdArchiveCleanupHandler {
                 "[AWD] Archiving event {} (retention period expired)",
                 event.event_id
             );
-
-            // TODO: Remove Docker networks, containers, WireGuard interfaces
-            // For now, just mark as archived
-            use sea_orm::{ActiveModelTrait, ActiveValue::Set};
-            let active: awd_events::ActiveModel = awd_events::ActiveModel {
-                id: Set(event.id),
-                status: Set(AwdEventStatus::Archived),
-                ..Default::default()
-            };
-            active.update(self.db.get_ref()).await?;
+            crate::awd::service::archive_service::archive_event(
+                self.db.get_ref(),
+                self.containers.as_ref(),
+                self.network.as_ref(),
+                event.event_id,
+            )
+            .await?;
         }
 
         info!(
