@@ -3,12 +3,6 @@ mod database;
 mod docker;
 mod download;
 pub mod dto;
-mod event_announcements;
-mod event_challenges;
-mod event_logs;
-mod event_teams;
-mod event_users;
-mod event_writeups;
 mod instances;
 mod logs;
 mod scheduled_tasks;
@@ -79,68 +73,7 @@ pub fn config(cfg: &mut ServiceConfig) {
     cfg.service(
         scope("/events")
             .configure(crate::modules::event::common::api::configure_admin_routes)
-            .service(
-                scope("/{event_id}/users")
-                    // POST /api/admin/events/{event_id}/users
-                    .service(event_users::add_user)
-                    // DELETE /api/admin/events/{event_id}/users
-                    .service(event_users::remove_user)
-                    // POST /api/admin/events/{event_id}/users/{user_id}/banned
-                    .service(event_users::banned_user)
-                    // POST /api/admin/events/{event_id}/users/{user_id}/unbanned
-                    .service(event_users::unbanned_user)
-                    // GET /api/admin/events/{event_id}/users
-                    .service(event_users::get_users),
-            )
-            .service(
-                scope("/{event_id}/teams")
-                    // POST /api/admin/events/{event_id}/teams
-                    .service(event_teams::add_team)
-                    // DELETE /api/admin/events/{event_id}/teams
-                    .service(event_teams::remove_team)
-                    // GET /api/admin/events/{event_id}/teams
-                    .service(event_teams::get_teams)
-                    // GET /api/admin/events/{event_id}/teams/{team_id}/users
-                    .service(event_teams::get_team_members)
-                    // POST /api/admin/events/{event_id}/teams/{team_id}/users
-                    .service(event_teams::add_user_to_team)
-                    // DELETE /api/admin/events/{event_id}/teams/{team_id}/users
-                    .service(event_teams::remove_user_from_team)
-                    // POST /api/admin/events/{event_id}/teams/{team_id}/banned
-                    .service(event_teams::ban_team)
-                    // POST /api/admin/events/{event_id}/teams/{team_id}/unbanned
-                    .service(event_teams::unbanned_team),
-            )
-            .service(
-                scope("/{event_id}/challenges")
-                    // POST /api/admin/events/{event_id}/challenges
-                    .service(event_challenges::add_challenge)
-                    // DELETE /api/admin/events/{event_id}/challenges
-                    .service(event_challenges::remove_challenge)
-                    // GET /api/admin/events/{event_id}/challenges
-                    .service(event_challenges::get_challenges)
-                    // POST /api/admin/events/{event_id}/challenges/hidden
-                    .service(event_challenges::hidden_challenges)
-                    // POST /api/admin/events/{event_id}/challenges/open
-                    .service(event_challenges::open_challenges),
-            )
-            .service(
-                scope("/{event_id}/announcements")
-                    // POST /api/admin/events/{event_id}/announcements
-                    .service(event_announcements::add_event_announcement)
-                    // PATCH /api/admin/events/{event_id}/announcements/{announcement_id}
-                    .service(event_announcements::patch_event_announcement)
-                    // DELETE /api/admin/events/{event_id}/announcements
-                    .service(event_announcements::remove_event_announcement)
-                    // GET /api/admin/events/{event_id}/announcements/{announcement_id}
-                    .service(event_announcements::get_event_announcement)
-                    // GET /api/admin/events/{event_id}/announcements
-                    .service(event_announcements::list_event_announcements),
-            )
-            // GET /api/admin/events/{event_id}/writeups
-            .service(scope("/{event_id}/writeups").service(event_writeups::get_all_event_writeups))
-            // GET /api/admin/events/{event_id}/logs
-            .service(scope("/{event_id}/logs").service(event_logs::get_event_logs)),
+            .configure(crate::modules::event::common::api::configure_admin_nested_routes),
     );
 
     cfg.service(
