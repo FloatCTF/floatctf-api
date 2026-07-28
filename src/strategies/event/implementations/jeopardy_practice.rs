@@ -1,10 +1,8 @@
 use crate::{
     api::prelude::*,
     db::WebDb,
-    entity::{
-        challenge_solves, challenges, events, instances, sea_orm_active_enums::InstanceStatus,
-        users,
-    },
+    entity::{challenges, events, instances, sea_orm_active_enums::InstanceStatus, users},
+    modules::submissions::submit_practice,
     strategies::event::{common, scoreboard::ScoreboardItem, trait_def::*, trend::TrendItem},
 };
 
@@ -13,53 +11,15 @@ pub struct JeopardyPractice;
 #[async_trait]
 impl EventStrategy for JeopardyPractice {
     async fn submit(&self, ctx: &EventContext, sfr: SubmitFlagRequest) -> Result<()> {
-        let db = ctx.db.get_ref();
-
         let instance_id = sfr.instance_id.ok_or(anyhow!("no instance_id"))?;
-
-        let instance = instances::Entity::find_by_id(instance_id)
-            .filter(instances::Column::Status.eq(InstanceStatus::Running))
-            .one(db)
-            .await?
-            .ok_or(anyhow!("no instance"))?;
-
-        let challenge = challenges::Entity::find_by_id(instance.challenge_id.ok_or(anyhow!(
-            "instance has no challenge_id: {}",
-            instance.id.to_string()
-        ))?)
-        .one(db)
-        .await?
-        .ok_or(anyhow!("no challenge"))?;
-
-        if sfr.flag != instance.flag {
-            return Err(anyhow!("flag is not correct"));
-        }
-
-        let old_challenge_solve = challenge_solves::Entity::find()
-            .filter(
-                challenge_solves::Column::ChallengeId
-                    .eq(challenge.id)
-                    .and(challenge_solves::Column::UserId.eq(ctx.user.id)),
-            )
-            .one(db)
-            .await?;
-
-        match old_challenge_solve {
-            Some(_) => {}
-            None => {
-                challenge_solves::ActiveModel {
-                    event_id: Set(None),
-                    challenge_id: Set(challenge.id),
-                    user_id: Set(ctx.user.id),
-                    ..Default::default()
-                }
-                .insert(db)
-                .await?;
-            }
-        };
-
-        common::destroy_instance(&ctx.db, &ctx.docker, instance_id, &ctx.user).await?;
-        Ok(())
+        submit_practice(
+            ctx.db.get_ref(),
+            ctx.docker.get_ref(),
+            &ctx.user,
+            instance_id,
+            &sfr.flag,
+        )
+        .await
     }
 
     async fn get_instance_by_challenge_id(

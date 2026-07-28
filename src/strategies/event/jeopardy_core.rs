@@ -1,30 +1,26 @@
-//! Shared Jeopardy submit/launch pipeline parameterized by solve subject (User vs Team).
+//! Shared Jeopardy launch + solve-status helpers.
+//! Formal flag scoring lives in `modules::submissions`.
 
 use anyhow::{Result, anyhow};
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, EntityTrait, IntoActiveModel, JoinType, PaginatorTrait,
-    QueryFilter, QuerySelect, RelationTrait, Set,
+    ActiveModelTrait, ColumnTrait, EntityTrait, JoinType, PaginatorTrait, QueryFilter, QuerySelect,
+    RelationTrait, Set,
 };
 
 use crate::{
     entity::{
-        challenges, event_challenge_solves, event_challenges, event_instances, event_team_members,
-        event_teams, event_users, instances, sea_orm_active_enums::InstanceStatus,
+        event_challenge_solves, event_instances, event_team_members, instances,
+        sea_orm_active_enums::InstanceStatus,
     },
-    strategies::event::{
-        common, dynamic_score::calculate_next_dynamic_score, trait_def::EventContext,
+    modules::submissions::{
+        JeopardySubmissionService, JeopardySubmitRequest, SolveSubject as ModuleSolveSubject,
     },
+    strategies::event::{common, trait_def::EventContext},
 };
 use uuid::Uuid;
 
 /// Who receives credit for a solve and how Instance is scoped.
-#[derive(Debug, Clone, Copy)]
-pub enum SolveSubject {
-    /// Jeopardy single: per User.
-    User,
-    /// Jeopardy team: per Team (submitting user still recorded).
-    Team,
-}
+pub use crate::modules::submissions::SolveSubject;
 
 pub async fn jeopardy_submit(
     ctx: &EventContext,
@@ -32,122 +28,20 @@ pub async fn jeopardy_submit(
     flag: &str,
     subject: SolveSubject,
 ) -> Result<()> {
-    let db = ctx.db.get_ref();
-
-    let instance = instances::Entity::find_by_id(instance_id)
-        .filter(instances::Column::Status.eq(InstanceStatus::Running))
-        .one(db)
-        .await?
-        .ok_or(anyhow!("no instance"))?;
-
-    let challenge_id = instance
-        .challenge_id
-        .ok_or(anyhow!("instance has no challenge_id: {}", instance.id))?;
-
-    let challenge = challenges::Entity::find_by_id(challenge_id)
-        .one(db)
-        .await?
-        .ok_or(anyhow!("no challenge"))?;
-
-    if flag != instance.flag {
-        return Err(anyhow!("wrong flag"));
-    }
-
-    let team_id = match subject {
-        SolveSubject::User => None,
-        SolveSubject::Team => {
-            let team_member = event_team_members::Entity::find()
-                .filter(
-                    event_team_members::Column::EventId
-                        .eq(ctx.event.id)
-                        .and(event_team_members::Column::UserId.eq(ctx.user.id)),
-                )
-                .one(db)
-                .await?
-                .ok_or_else(|| anyhow!("you are not in any team"))?;
-            Some(team_member.team_id)
-        }
-    };
-
-    let already = match subject {
-        SolveSubject::User => event_challenge_solves::Entity::find()
-            .filter(event_challenge_solves::Column::EventId.eq(ctx.event.id))
-            .filter(event_challenge_solves::Column::ChallengeId.eq(challenge.id))
-            .filter(event_challenge_solves::Column::UserId.eq(ctx.user.id))
-            .one(db)
-            .await?
-            .is_some(),
-        SolveSubject::Team => event_challenge_solves::Entity::find()
-            .filter(event_challenge_solves::Column::EventId.eq(ctx.event.id))
-            .filter(event_challenge_solves::Column::ChallengeId.eq(challenge.id))
-            .filter(event_challenge_solves::Column::TeamId.eq(team_id.unwrap()))
-            .one(db)
-            .await?
-            .is_some(),
-    };
-    if already {
-        return Ok(());
-    }
-
-    let event_challenge = event_challenges::Entity::find_by_id((ctx.event.id, challenge.id))
-        .one(db)
-        .await?
-        .ok_or(anyhow!("no event_challenge"))?;
-
-    let solved_count = event_challenge_solves::Entity::find()
-        .filter(
-            event_challenge_solves::Column::EventId
-                .eq(ctx.event.id)
-                .and(event_challenge_solves::Column::ChallengeId.eq(challenge.id)),
-        )
-        .count(db)
-        .await?;
-
-    let current_points =
-        calculate_next_dynamic_score(db, event_challenge.points, solved_count).await?;
-
-    match subject {
-        SolveSubject::User => {
-            let event_user = event_users::Entity::find_by_id((ctx.event.id, ctx.user.id))
-                .one(db)
-                .await?
-                .ok_or(anyhow!("no event_user"))?;
-            if event_user.banned {
-                return Err(anyhow!("you are banned"));
-            }
-            let new_points = event_user.points + current_points;
-            let mut m = event_user.into_active_model();
-            m.points = Set(new_points);
-            m.update(db).await?;
-        }
-        SolveSubject::Team => {
-            let event_team = event_teams::Entity::find_by_id(team_id.unwrap())
-                .one(db)
-                .await?
-                .ok_or(anyhow!("no event_team"))?;
-            if event_team.banned {
-                return Err(anyhow!("you are banned"));
-            }
-            let new_points = event_team.points + current_points;
-            let mut m = event_team.into_active_model();
-            m.points = Set(new_points);
-            m.update(db).await?;
-        }
-    }
-
-    event_challenge_solves::ActiveModel {
-        event_id: Set(ctx.event.id),
-        challenge_id: Set(challenge.id),
-        user_id: Set(ctx.user.id),
-        team_id: Set(team_id),
-        bonus_points: Set(current_points),
-        ..Default::default()
-    }
-    .insert(db)
-    .await?;
-
-    common::destroy_instance(&ctx.db, &ctx.docker, instance_id, &ctx.user).await?;
-    Ok(())
+    let service =
+        JeopardySubmissionService::new(ctx.db.get_ref().clone(), ctx.docker.get_ref().clone());
+    service
+        .submit(JeopardySubmitRequest {
+            event_id: ctx.event.id,
+            user_id: ctx.user.id,
+            instance_id,
+            flag: flag.to_string(),
+            subject: match subject {
+                SolveSubject::User => ModuleSolveSubject::User,
+                SolveSubject::Team => ModuleSolveSubject::Team,
+            },
+        })
+        .await
 }
 
 pub async fn jeopardy_launch(

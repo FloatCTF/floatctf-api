@@ -2,3 +2,4 @@
 
 pub mod events;
 pub mod instances;
+pub mod submissions;
