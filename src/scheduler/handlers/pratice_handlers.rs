@@ -36,13 +36,22 @@ impl TaskHandler for CleanRunningInstancesHandler {
         for instance_id in report.completed {
             info!("{} Killed instance {}", self.task_key(), instance_id);
         }
-        for (instance_id, failure) in report.failed {
+        let failed_count = report.failed.len();
+        for failure in report.failed {
             error!(
-                "{} failed to clean instance {}: {}",
+                "{} failed to clean instance {} (retryable={}): {}",
                 self.task_key(),
-                instance_id,
-                failure
+                failure.instance_id,
+                failure.retryable,
+                failure.message
             );
+        }
+
+        if failed_count > 0 {
+            return Err(anyhow::anyhow!(
+                "{} instance cleanup operation(s) failed",
+                failed_count
+            ));
         }
 
         Ok(())

@@ -169,7 +169,18 @@ pub async fn destroy_instance(
 ) -> UniResult<()> {
     let user = user.into_inner();
     let instance_id = instance_id.into_inner();
-    event::common::destroy_instance(&ctx.db, &ctx.docker, instance_id, &user)
+    // InstanceLifecycle via EventMode (practice sentinel Event when no event_id on instance path)
+    let event_ctx = event::EventContextBuilder::new()
+        .db(ctx.db.clone())
+        .docker(ctx.docker.clone())
+        .user(user.clone())
+        .event(None)
+        .build()
+        .await
+        .map_err(|e| UniError::CustomError(format!("build event context:{}", e)))?;
+    let strategy = event::EventStrategyFactory::create(&event_ctx.event.r#type);
+    strategy
+        .destroy_instance(&event_ctx, instance_id)
         .await
         .map_err(|e| UniError::CustomError(format!("destroy_instance:{}", e)))?;
 

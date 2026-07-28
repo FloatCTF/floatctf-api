@@ -4,12 +4,13 @@ pub use anyhow::{Context, Result, anyhow};
 
 use chrono::Utc;
 use fcmc::ChallengeMeta;
-use sea_orm::DbConn;
 
 use crate::{
     db::{WebDb, WebDocker},
     entity::{challenges, instances, sea_orm_active_enums::InstanceStatus, users},
 };
+
+/// InstanceLifecycle: launch / destroy / scheduled expire live here (fcmc is docker adapter).
 
 pub async fn launch_instance(
     db: &WebDb,
@@ -112,66 +113,26 @@ pub async fn launch_instance(
     Ok(res)
 }
 
+/// Destroy a user-owned running instance via `InstanceService`.
+///
+/// Order is always: stop/remove runtime first, then mark Completed.
+/// Docker failures leave the row as Failed for scheduler retry (no silent DB-first delete).
+/// Missing / already-completed instances are a no-op (HTTP DELETE + auto-destroy).
 pub async fn destroy_instance(
     db: &WebDb,
     docker: &WebDocker,
     id: Uuid,
     user: &users::Model,
 ) -> Result<()> {
-    let running_instance = instances::Entity::find_by_id(id)
-        .filter(instances::Column::Status.eq(InstanceStatus::Running))
-        .filter(instances::Column::UserId.eq(user.id))
-        .one(db.get_ref())
-        .await?;
-
-    if let Some(instance) = running_instance {
-        let challenge = instance
-            .find_related(challenges::Entity)
-            .one(db.get_ref())
-            .await?
-            .ok_or(anyhow!("challenge not found"))?;
-
-        let cm = ChallengeMeta::from_toml_str(&challenge.toml_str)
-            .map_err(|e| anyhow!("destroy the instance: {}", e))?;
-
-        let instance_identifier = instance.identifier.clone();
-        let mut m_instance = instance.into_active_model();
-        m_instance.status = Set(InstanceStatus::Completed);
-        m_instance.updated_at = Set(Utc::now().into());
-        m_instance.update(db.get_ref()).await?;
-
-        //  no docker
-        if cm.docker.is_some() {
-            fcmc::stop_and_remove(docker.get_ref(), &instance_identifier)
-                .await
-                .map_err(|e| anyhow!("destroy the instance: {}", e))?;
-        }
-    }
-
+    let service = crate::modules::instances::InstanceService::with_docker(
+        db.get_ref().clone(),
+        docker.get_ref().clone(),
+    );
+    service.destroy_owned(id, user.id).await?;
     Ok(())
 }
 
-pub async fn calculate_next_dynamic_score(
-    db: &DbConn,
-    base_points: f64,
-    solves: u64,
-) -> anyhow::Result<f64> {
-    if solves <= 0 {
-        return Ok(base_points);
-    }
-
-    let decay = get_setting(db, "EVENT_SCORE_DECAY").await?.parse::<f64>()?;
-
-    let event_score_min_percent = get_setting(db, "EVENT_SCORE_MIN_PERCENT")
-        .await?
-        .parse::<f64>()?;
-
-    let min_points = base_points * event_score_min_percent;
-
-    let current_points =
-        min_points + (base_points - min_points) * ((decay / (decay + (solves) as f64)).sqrt());
-    Ok(current_points.max(min_points))
-}
+pub use super::dynamic_score::calculate_next_dynamic_score;
 
 pub fn get_uuid_prefix(uuid: &Uuid) -> String {
     let uuid_str = uuid.to_string();
