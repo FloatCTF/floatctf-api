@@ -2,6 +2,7 @@ use std::str::FromStr;
 
 use sea_orm::Condition;
 
+use crate::api::dto::{InstancesDto, map_dto_vec};
 use crate::{
     api::{FilterMapping, prelude::*, sea_orm_utils::query_query},
     entity::{instances, sea_orm_active_enums::InstanceStatus},
@@ -14,7 +15,7 @@ pub async fn get_instances(
     _user: SuperAdminJwtGuard,
     ctx: ReqCtx,
     query_params: Query<QueryParams>,
-) -> UniResult<Vec<instances::Model>> {
+) -> UniResult<Vec<InstancesDto>> {
     let mut query_params = query_params.0;
     // const filterKeys = ["id", "status", "ref", "flag", "challenge_id", "user_id"];
 
@@ -78,7 +79,7 @@ pub async fn get_instances(
 
     query_params.total = Some(total_items);
 
-    UniResponse::ok_meta(items.into(), query_params.into()).into()
+    UniResponse::ok_meta(Some(map_dto_vec(items)), query_params.into()).into()
 }
 
 /// GET /api/admin/instances/{instance_id}
@@ -87,12 +88,12 @@ pub async fn get_instance(
     _user: SuperAdminJwtGuard,
     ctx: ReqCtx,
     instance_id: Path<Uuid>,
-) -> UniResult<instances::Model> {
+) -> UniResult<InstancesDto> {
     let instance_id = instance_id.into_inner();
     let model = instances::Entity::find_by_id(instance_id)
         .one(ctx.db.get_ref())
         .await?
         .ok_or(UniError::NotFound(format!(" {} not exist", instance_id)))?;
 
-    UniResponse::ok(model.into()).into()
+    UniResponse::ok(Some(model.into())).into()
 }

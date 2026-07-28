@@ -2,6 +2,7 @@ use std::str::FromStr;
 
 use sea_orm::Condition;
 
+use crate::api::dto::{EventWriteupDto, map_dto_vec};
 use crate::{
     api::{FilterMapping, apply_filters, prelude::*, sea_orm_utils::paginate_query},
     entity::event_writeup,
@@ -15,7 +16,7 @@ pub async fn get_all_event_writeups(
     ctx: ReqCtx,
     event_id: Path<Uuid>,
     query_params: Query<QueryParams>,
-) -> UniResult<Vec<event_writeup::Model>> {
+) -> UniResult<Vec<EventWriteupDto>> {
     let event_id = event_id.into_inner();
     let mut query_params = query_params.0;
 
@@ -56,5 +57,5 @@ pub async fn get_all_event_writeups(
 
     query_params.total = Some(total_items);
 
-    UniResponse::ok_meta(items.into(), query_params.into()).into()
+    UniResponse::ok_meta(Some(map_dto_vec(items)), query_params.into()).into()
 }

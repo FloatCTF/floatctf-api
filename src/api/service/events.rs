@@ -1,5 +1,8 @@
 //! Player event HTTP handlers — thin adapters over `modules::events::player_service`.
 
+use crate::api::dto::{
+    EventAnnouncementsDto, EventTeamsDto, EventUsersDto, InstancesDto, map_dto_vec,
+};
 use crate::{
     api::{apply_filters, prelude::*, service::download::generate_presigned_download_url},
     entity::{event_announcements, event_teams, event_users, events, instances},
@@ -77,7 +80,7 @@ pub async fn get_event_challenge_instance(
     user: UserJwtGuard,
     ctx: ReqCtx,
     id: Path<(Uuid, Uuid)>,
-) -> UniResult<instances::Model> {
+) -> UniResult<InstancesDto> {
     let user = user.into_inner();
     let (event_id, challenge_id) = id.into_inner();
     let instance = svc::get_challenge_instance(
@@ -88,7 +91,7 @@ pub async fn get_event_challenge_instance(
         user,
     )
     .await?;
-    UniResponse::ok(instance.into()).into()
+    UniResponse::ok(Some(instance.into())).into()
 }
 
 /// POST /api/events/{event_id}/team
@@ -98,7 +101,7 @@ pub async fn create_team(
     ctx: ReqCtx,
     id: Path<Uuid>,
     cut: Json<CreateUserTeam>,
-) -> UniResult<event_teams::Model> {
+) -> UniResult<EventTeamsDto> {
     let user = user.into_inner();
     let cut = cut.into_inner();
     let event_id = *id;
@@ -124,7 +127,7 @@ pub async fn create_team(
             .await;
     }
 
-    UniResponse::ok(team.into()).into()
+    UniResponse::ok(Some(team.into())).into()
 }
 
 /// DELETE /api/events/{event_id}/team/{team_id}
@@ -202,7 +205,7 @@ pub async fn join_event(
     user: UserJwtGuard,
     ctx: ReqCtx,
     id: Path<Uuid>,
-) -> UniResult<event_users::Model> {
+) -> UniResult<EventUsersDto> {
     let user = user.into_inner();
     let (event, eu) = svc::join_event(&ctx.db, *id, user.id).await?;
 
@@ -218,7 +221,7 @@ pub async fn join_event(
         )
         .await;
 
-    UniResponse::ok(eu.into()).into()
+    UniResponse::ok(Some(eu.into())).into()
 }
 
 /// DELETE /api/events/{event_id}/leave
@@ -273,9 +276,9 @@ pub async fn get_announcements(
     _user: UserJwtGuard,
     ctx: ReqCtx,
     event_id: Path<Uuid>,
-) -> UniResult<Vec<event_announcements::Model>> {
+) -> UniResult<Vec<EventAnnouncementsDto>> {
     let announcements = svc::list_announcements(ctx.db.get_ref(), *event_id).await?;
-    UniResponse::ok(announcements.into()).into()
+    UniResponse::ok(Some(map_dto_vec(announcements))).into()
 }
 
 #[get("/{event_id}/own_wp")]

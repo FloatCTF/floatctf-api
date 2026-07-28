@@ -2,6 +2,7 @@ use std::str::FromStr;
 
 use sea_orm::Condition;
 
+use crate::api::dto::{EventChallengesDto, map_dto_vec};
 use crate::{
     api::{
         FilterMapping,
@@ -27,7 +28,7 @@ pub async fn add_challenge(
     ctx: ReqCtx,
     event_id: Path<Uuid>,
     acr: Json<AddChallengeRequest>,
-) -> UniResult<Vec<event_challenges::Model>> {
+) -> UniResult<Vec<EventChallengesDto>> {
     let user = user.into_inner();
     let acr = acr.into_inner();
     let event_id = event_id.into_inner();
@@ -110,7 +111,7 @@ pub async fn add_challenge(
         )
         .await;
 
-    UniResponse::ok(event_challenges_list.into()).into()
+    UniResponse::ok(Some(map_dto_vec(event_challenges_list))).into()
 }
 
 /// DELETE /api/admin/events/{event_id}/challenges
@@ -262,7 +263,7 @@ pub async fn hidden_challenges(
     ctx: ReqCtx,
     event_id: Path<Uuid>,
     hcr: Json<HiddenChallengeRequest>,
-) -> UniResult<Vec<event_challenges::Model>> {
+) -> UniResult<Vec<EventChallengesDto>> {
     let user = user.into_inner();
     let hcr = hcr.into_inner();
     let event_id = event_id.into_inner();
@@ -333,7 +334,7 @@ pub async fn hidden_challenges(
         )
         .await;
 
-    UniResponse::ok(event_challenges_list.into()).into()
+    UniResponse::ok(Some(map_dto_vec(event_challenges_list))).into()
 }
 
 pub type OpenChallengeRequest = AddChallengeRequest;
@@ -344,7 +345,7 @@ pub async fn open_challenges(
     ctx: ReqCtx,
     event_id: Path<Uuid>,
     ocr: Json<OpenChallengeRequest>,
-) -> UniResult<Vec<event_challenges::Model>> {
+) -> UniResult<Vec<EventChallengesDto>> {
     let user = user.into_inner();
     let ocr = ocr.into_inner();
     let event_id = event_id.into_inner();
@@ -416,5 +417,5 @@ pub async fn open_challenges(
         )
         .await;
 
-    UniResponse::ok(event_challenges_list.into()).into()
+    UniResponse::ok(Some(map_dto_vec(event_challenges_list))).into()
 }

@@ -2,6 +2,7 @@ use std::str::FromStr;
 
 use sea_orm::Condition;
 
+use crate::api::dto::{EventAnnouncementsDto, map_dto_vec};
 use crate::{
     api::{
         FilterMapping, admin::dto::DeleteItemsRequest, apply_filters, prelude::*,
@@ -24,7 +25,7 @@ pub async fn add_event_announcement(
     ctx: ReqCtx,
     event_id: Path<Uuid>,
     atr: Json<AddEventAnnouncementRequest>,
-) -> UniResult<event_announcements::Model> {
+) -> UniResult<EventAnnouncementsDto> {
     let user = user.into_inner();
     let atr = atr.into_inner();
     let event_id = event_id.into_inner();
@@ -60,7 +61,7 @@ pub async fn add_event_announcement(
         )
         .await;
 
-    UniResponse::ok(event_announcement.into()).into()
+    UniResponse::ok(Some(event_announcement.into())).into()
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -75,7 +76,7 @@ pub async fn patch_event_announcement(
     ctx: ReqCtx,
     path: Path<(Uuid, Uuid)>,
     atr: Json<PatchEventAnnouncementRequest>,
-) -> UniResult<event_announcements::Model> {
+) -> UniResult<EventAnnouncementsDto> {
     let user = user.into_inner();
     let (event_id, announcement_id) = path.into_inner();
     let atr = atr.into_inner();
@@ -105,7 +106,7 @@ pub async fn patch_event_announcement(
         )
         .await;
 
-    UniResponse::ok(event_announcement.into()).into()
+    UniResponse::ok(Some(event_announcement.into())).into()
 }
 
 /// DELETE /api/admin/events/{event_id}/announcements
@@ -151,7 +152,7 @@ pub async fn remove_event_announcement(
 pub async fn get_event_announcement(
     ctx: ReqCtx,
     path: Path<(Uuid, Uuid)>,
-) -> UniResult<event_announcements::Model> {
+) -> UniResult<EventAnnouncementsDto> {
     let (event_id, announcement_id) = path.into_inner();
 
     let event_announcement = event_announcements::Entity::find_by_id(announcement_id)
@@ -160,7 +161,7 @@ pub async fn get_event_announcement(
         .await?
         .ok_or(UniError::NotFound(format!(" {} not exist", event_id)))?;
 
-    UniResponse::ok(event_announcement.into()).into()
+    UniResponse::ok(Some(event_announcement.into())).into()
 }
 
 /// GET /api/admin/events/{event_id}/announcements
@@ -170,7 +171,7 @@ pub async fn list_event_announcements(
     ctx: ReqCtx,
     event_id: Path<Uuid>,
     query_params: Query<QueryParams>,
-) -> UniResult<Vec<event_announcements::Model>> {
+) -> UniResult<Vec<EventAnnouncementsDto>> {
     let event_id = event_id.into_inner();
     let mut query_params = query_params.0;
 
@@ -212,5 +213,5 @@ pub async fn list_event_announcements(
 
     query_params.total = Some(total_items);
 
-    UniResponse::ok_meta(items.into(), query_params.into()).into()
+    UniResponse::ok_meta(Some(map_dto_vec(items)), query_params.into()).into()
 }

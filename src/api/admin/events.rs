@@ -1,5 +1,6 @@
 //! Admin event HTTP handlers — thin adapters over `modules::events::admin_service`.
 
+use crate::api::dto::{EventsDto, map_dto_vec};
 use crate::{
     api::{admin::dto::DeleteItemsRequest, prelude::*, sea_orm_utils::query_query},
     entity::events,
@@ -19,7 +20,7 @@ pub async fn create_event(
     user: SuperAdminJwtGuard,
     ctx: ReqCtx,
     cer: Json<CreateEventRequest>,
-) -> UniResult<events::Model> {
+) -> UniResult<EventsDto> {
     let user = user.into_inner();
     let cer = cer.into_inner();
     info!("POST /api/admin/events\nCreate Event Request:{:?}", cer);
@@ -39,7 +40,7 @@ pub async fn create_event(
         )
         .await;
 
-    UniResponse::ok(event.into()).into()
+    UniResponse::ok(Some(event.into())).into()
 }
 
 /// PATCH /api/admin/events/{event_id}
@@ -49,7 +50,7 @@ pub async fn patch_event(
     ctx: ReqCtx,
     per: Json<PatchEventRequest>,
     event_id: Path<Uuid>,
-) -> UniResult<events::Model> {
+) -> UniResult<EventsDto> {
     let user = user.into_inner();
     let per = per.into_inner();
     let event_id = event_id.into_inner();
@@ -69,7 +70,7 @@ pub async fn patch_event(
         )
         .await;
 
-    UniResponse::ok(event.into()).into()
+    UniResponse::ok(Some(event.into())).into()
 }
 
 /// GET /api/admin/events
@@ -78,7 +79,7 @@ pub async fn get_events(
     _user: SuperAdminJwtGuard,
     ctx: ReqCtx,
     query_params: Query<QueryParams>,
-) -> UniResult<Vec<events::Model>> {
+) -> UniResult<Vec<EventsDto>> {
     let mut query_params = query_params.0;
     let mappings = svc::admin_event_filter_mappings();
     let (items, total_items) = query_query::<events::Entity>(
@@ -92,7 +93,7 @@ pub async fn get_events(
     .await?;
 
     query_params.total = Some(total_items);
-    UniResponse::ok_meta(items.into(), query_params.into()).into()
+    UniResponse::ok_meta(Some(map_dto_vec(items)), query_params.into()).into()
 }
 
 /// GET /api/admin/events/{event_id}
@@ -101,10 +102,10 @@ pub async fn get_event(
     _user: SuperAdminJwtGuard,
     ctx: ReqCtx,
     event_id: Path<Uuid>,
-) -> UniResult<events::Model> {
+) -> UniResult<EventsDto> {
     let event_id = event_id.into_inner();
     let event = svc::get_event(ctx.db.get_ref(), event_id).await?;
-    UniResponse::ok(event.into()).into()
+    UniResponse::ok(Some(event.into())).into()
 }
 
 /// DELETE /api/admin/events

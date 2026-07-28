@@ -1,5 +1,6 @@
 pub mod admin;
 pub mod app_error;
+pub mod dto;
 pub mod prelude;
 pub mod sea_orm_utils;
 pub mod service;

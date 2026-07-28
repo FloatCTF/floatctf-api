@@ -2,6 +2,7 @@ use std::str::FromStr;
 
 use sea_orm::Condition;
 
+use crate::api::dto::{EventTeamMembersDto, EventTeamsDto};
 use crate::{
     api::{
         FilterMapping, admin::dto::DeleteItemsRequest, apply_filters, prelude::*,
@@ -26,7 +27,7 @@ pub async fn add_team(
     ctx: ReqCtx,
     event_id: Path<Uuid>,
     atr: Json<AddTeamRequest>,
-) -> UniResult<event_teams::Model> {
+) -> UniResult<EventTeamsDto> {
     let user = user.into_inner();
     let atr = atr.into_inner();
     let event_id = event_id.into_inner();
@@ -62,7 +63,7 @@ pub async fn add_team(
         )
         .await;
 
-    UniResponse::ok(event_team.into()).into()
+    UniResponse::ok(Some(event_team.into())).into()
 }
 
 /// DELETE /api/admin/events/{event_id}/teams
@@ -286,7 +287,7 @@ pub async fn add_user_to_team(
     ctx: ReqCtx,
     path: Path<(Uuid, Uuid)>,
     utt: Json<AddUserToTeamRequest>,
-) -> UniResult<event_team_members::Model> {
+) -> UniResult<EventTeamMembersDto> {
     let user = user.into_inner();
     let (event_id, team_id) = path.into_inner();
     let user_id = utt.into_inner().user_id;
@@ -336,7 +337,7 @@ pub async fn add_user_to_team(
         )
         .await;
 
-    UniResponse::ok(team_user.into()).into()
+    UniResponse::ok(Some(team_user.into())).into()
 }
 
 /// DELETE /api/admin/events/{event_id}/teams/{team_id}/users

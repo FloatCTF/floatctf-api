@@ -2,6 +2,7 @@ use std::str::FromStr;
 
 use sea_orm::Condition;
 
+use crate::api::dto::{InstancesDto, map_dto_vec};
 use crate::{
     api::{FilterMapping, apply_filters, prelude::*, sea_orm_utils::paginate_query},
     entity::{events, instances, sea_orm_active_enums::InstanceStatus},
@@ -15,7 +16,7 @@ pub async fn get_instances(
     user: UserJwtGuard,
     ctx: ReqCtx,
     query_params: Query<QueryParams>,
-) -> UniResult<Vec<instances::Model>> {
+) -> UniResult<Vec<InstancesDto>> {
     let user = user.into_inner();
     let mut query_params = query_params.0;
 
@@ -78,7 +79,7 @@ pub async fn get_instances(
 
     query_params.total = Some(total_items);
 
-    UniResponse::ok_meta(items.into(), query_params.into()).into()
+    UniResponse::ok_meta(Some(map_dto_vec(items)), query_params.into()).into()
 }
 
 /// GET /api/instances/{instance_id}
@@ -87,7 +88,7 @@ pub async fn get_instance(
     user: UserJwtGuard,
     ctx: ReqCtx,
     instance_id: Path<Uuid>,
-) -> UniResult<instances::Model> {
+) -> UniResult<InstancesDto> {
     let instance_id = instance_id.into_inner();
     let user = user.into_inner();
 
@@ -99,7 +100,7 @@ pub async fn get_instance(
 
     model.flag.clear();
 
-    UniResponse::ok(model.into()).into()
+    UniResponse::ok(Some(model.into())).into()
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -115,7 +116,7 @@ pub async fn launch_instance(
     user: UserJwtGuard,
     ctx: ReqCtx,
     lir: Json<LaunchInstanceRequest>,
-) -> UniResult<instances::Model> {
+) -> UniResult<InstancesDto> {
     let user = user.into_inner();
     let lir = lir.into_inner();
 
@@ -157,7 +158,7 @@ pub async fn launch_instance(
         )
         .await;
 
-    UniResponse::ok(instance.into()).into()
+    UniResponse::ok(Some(instance.into())).into()
 }
 
 /// DELETE /api/instances/{instance_id}
