@@ -9,15 +9,15 @@ use std::time::Duration;
 use tracing::info;
 use uuid::Uuid;
 
-use crate::modules::event::awd_team::{
-    AwdError, AwdResult,
-    domain::JudgeTaskStatusExt,
-    repo::{event_repo, gamebox_repo, judge_repo},
-};
 use crate::entity::{
     awd_gamebox_instances, awd_gamebox_templates, awd_judge_batches, awd_judge_tasks,
     awd_team_bans,
     sea_orm_active_enums::{BanStatus, GameboxStatus, JudgeTaskStatus},
+};
+use crate::modules::event::awd_team::{
+    AwdError, AwdResult,
+    domain::JudgeTaskStatusExt,
+    repo::{event_repo, gamebox_repo, judge_repo},
 };
 
 #[derive(Debug, Serialize, PartialEq, Eq)]

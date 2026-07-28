@@ -3,6 +3,7 @@
 use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter};
 use uuid::Uuid;
 
+use crate::entity::{awd_team_networks, sea_orm_active_enums::AwdPhase};
 use crate::modules::event::awd_team::system::firewall::RenderedRules;
 use crate::modules::event::awd_team::{
     AwdError, AwdResult,
@@ -11,7 +12,6 @@ use crate::modules::event::awd_team::{
     repo::event_repo,
     system::firewall,
 };
-use crate::entity::{awd_team_networks, sea_orm_active_enums::AwdPhase};
 
 /// Pure phase → rules mapping (used by apply path and unit tests).
 pub fn render_rules_for_phase(

@@ -1,14 +1,14 @@
 use std::str::FromStr;
 
+use actix_web::web;
+
 use sea_orm::Condition;
 
 use crate::api::dto::{InstancesDto, map_dto_vec};
 use crate::{
     api::{FilterMapping, apply_filters, prelude::*, sea_orm_utils::paginate_query},
     entity::{events, instances, sea_orm_active_enums::InstanceStatus},
-    modules::event::{
-        jeopardy::application::context::EventContextBuilder, registry::event_registry,
-    },
+    modules::event::{EventModuleRegistry, jeopardy::application::context::EventContextBuilder},
     prelude::*,
 };
 
@@ -117,6 +117,7 @@ pub struct LaunchInstanceRequest {
 pub async fn launch_instance(
     user: UserJwtGuard,
     ctx: ReqCtx,
+    registry: web::Data<EventModuleRegistry>,
     lir: Json<LaunchInstanceRequest>,
 ) -> UniResult<InstancesDto> {
     let user = user.into_inner();
@@ -140,7 +141,8 @@ pub async fn launch_instance(
         .await
         .map_err(|e| UniError::CustomError(format!("build event context error: {}", e)))?;
 
-    let instance = event_registry()
+    let instance = registry
+        .as_ref()
         .launch_instance(&event_ctx, lir.challenge_id)
         .await
         .map_err(|e| UniError::CustomError(format!("when launch instance:{}", e)))?;
@@ -166,6 +168,7 @@ pub async fn launch_instance(
 pub async fn destroy_instance(
     user: UserJwtGuard,
     ctx: ReqCtx,
+    registry: web::Data<EventModuleRegistry>,
     instance_id: Path<Uuid>,
 ) -> UniResult<()> {
     let user = user.into_inner();
@@ -179,7 +182,8 @@ pub async fn destroy_instance(
         .build()
         .await
         .map_err(|e| UniError::CustomError(format!("build event context:{}", e)))?;
-    event_registry()
+    registry
+        .as_ref()
         .destroy_instance(&event_ctx, instance_id)
         .await
         .map_err(|e| UniError::CustomError(format!("destroy_instance:{}", e)))?;

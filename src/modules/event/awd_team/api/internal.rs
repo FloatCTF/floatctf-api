@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::{
     api::{UniError, UniResponse, UniResult},
+    entity::sea_orm_active_enums::{JudgeTaskStatus, ScoreEventType},
     modules::event::awd_team::{
         AwdError,
         api::auth::{AwdInternalAuth, AwdInternalPrincipal},
@@ -16,7 +17,6 @@ use crate::{
         repo::{event_repo, judge_repo, round_repo, score_repo},
         service::flag_service,
     },
-    entity::sea_orm_active_enums::{JudgeTaskStatus, ScoreEventType},
     prelude::*,
 };
 

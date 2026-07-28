@@ -5,9 +5,7 @@ use uuid::Uuid;
 
 use crate::{
     db::WebDb,
-    entity::{
-        events, instances, sea_orm_active_enums::EventType, users,
-    },
+    entity::{events, instances, sea_orm_active_enums::EventType, users},
 };
 
 use super::common::domain::capability::EventCapabilities;
@@ -56,11 +54,7 @@ impl EventModuleRegistry {
         )
     }
 
-    pub async fn submit_flag(
-        &self,
-        ctx: &EventContext,
-        sfr: SubmitFlagRequest,
-    ) -> Result<()> {
+    pub async fn submit_flag(&self, ctx: &EventContext, sfr: SubmitFlagRequest) -> Result<()> {
         match &ctx.event.r#type {
             EventType::JeopardyPractice => {
                 self.jeopardy_practice.submit_from_context(ctx, &sfr).await
@@ -97,9 +91,7 @@ impl EventModuleRegistry {
                     .launch_instance(ctx, challenge_id)
                     .await
             }
-            EventType::JeopardyTeam => {
-                self.jeopardy_team.launch_instance(ctx, challenge_id).await
-            }
+            EventType::JeopardyTeam => self.jeopardy_team.launch_instance(ctx, challenge_id).await,
             EventType::AwdTeam => Err(Self::unsupported_awd("launch_instance")),
         }
     }
@@ -108,21 +100,13 @@ impl EventModuleRegistry {
         match &ctx.event.r#type {
             EventType::AwdTeam => Err(Self::unsupported_awd("destroy_instance")),
             _ => {
-                jeopardy_common::destroy_instance(
-                    &ctx.db,
-                    &ctx.docker,
-                    instance_id,
-                    &ctx.user,
-                )
-                .await
+                jeopardy_common::destroy_instance(&ctx.db, &ctx.docker, instance_id, &ctx.user)
+                    .await
             }
         }
     }
 
-    pub async fn get_instances(
-        &self,
-        ctx: &EventContext,
-    ) -> Result<Vec<ModeInstanceResult>> {
+    pub async fn get_instances(&self, ctx: &EventContext) -> Result<Vec<ModeInstanceResult>> {
         match &ctx.event.r#type {
             EventType::JeopardyPractice => self.jeopardy_practice.get_instances(ctx).await,
             EventType::JeopardySingle => self.jeopardy_single.get_instances(ctx).await,
@@ -162,20 +146,14 @@ impl EventModuleRegistry {
         event: &events::Model,
     ) -> Result<Vec<ScoreboardItem>> {
         match &event.r#type {
-            EventType::JeopardyPractice => {
-                self.jeopardy_practice.get_scoreboard(db, event).await
-            }
+            EventType::JeopardyPractice => self.jeopardy_practice.get_scoreboard(db, event).await,
             EventType::JeopardySingle => self.jeopardy_single.get_scoreboard(db, event).await,
             EventType::JeopardyTeam => self.jeopardy_team.get_scoreboard(db, event).await,
             EventType::AwdTeam => Err(Self::unsupported_awd("get_scoreboard")),
         }
     }
 
-    pub async fn get_trend(
-        &self,
-        db: &WebDb,
-        event: &events::Model,
-    ) -> Result<Vec<TrendItem>> {
+    pub async fn get_trend(&self, db: &WebDb, event: &events::Model) -> Result<Vec<TrendItem>> {
         match &event.r#type {
             EventType::JeopardyPractice => self.jeopardy_practice.get_trend(db, event).await,
             EventType::JeopardySingle => self.jeopardy_single.get_trend(db, event).await,
@@ -248,7 +226,65 @@ pub enum JeopardyModeHandle<'a> {
 /// Alias used by plan §6.
 pub type EventServices = EventModuleRegistry;
 
-/// Process-global registry for mode dispatch at HTTP / application call sites.
+/// Construct a registry for non-HTTP call sites (services without request extractors).
+///
+/// Prefer `web::Data<EventModuleRegistry>` / `AppState.event_registry` in handlers —
+/// both are the same zero-config `Default` bag of mode services.
 pub fn event_registry() -> EventModuleRegistry {
     EventModuleRegistry::new()
+}
+
+#[cfg(test)]
+mod e9_boundary_tests {
+    use super::*;
+    use crate::entity::sea_orm_active_enums::EventType;
+    use crate::modules::event::common::domain::capability::ParticipantMode;
+
+    #[test]
+    fn all_event_types_have_capabilities() {
+        for et in [
+            EventType::JeopardyPractice,
+            EventType::JeopardySingle,
+            EventType::JeopardyTeam,
+            EventType::AwdTeam,
+        ] {
+            let caps = EventModuleRegistry::capabilities_for(&et);
+            match et {
+                EventType::AwdTeam => {
+                    assert_eq!(caps.participant_mode, ParticipantMode::Team);
+                    assert!(caps.supports_gameboxes);
+                    assert!(caps.supports_wireguard);
+                    assert!(!caps.supports_standard_flag_submission);
+                    assert!(!caps.supports_instances);
+                }
+                EventType::JeopardyTeam => {
+                    assert_eq!(caps.participant_mode, ParticipantMode::Team);
+                    assert!(caps.supports_instances);
+                    assert!(caps.supports_standard_flag_submission);
+                    assert!(!caps.supports_wireguard);
+                }
+                EventType::JeopardyPractice | EventType::JeopardySingle => {
+                    assert_eq!(caps.participant_mode, ParticipantMode::Individual);
+                    assert!(caps.supports_instances);
+                    assert!(caps.supports_standard_flag_submission);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn registry_resolves_jeopardy_modes_not_awd() {
+        let reg = EventModuleRegistry::new();
+        assert!(reg.for_event_type(&EventType::JeopardyPractice).is_some());
+        assert!(reg.for_event_type(&EventType::JeopardySingle).is_some());
+        assert!(reg.for_event_type(&EventType::JeopardyTeam).is_some());
+        assert!(reg.for_event_type(&EventType::AwdTeam).is_none());
+    }
+
+    #[test]
+    fn app_state_field_type_is_default_constructible() {
+        // Ensures AppState can hold registry without external deps.
+        let _ = EventModuleRegistry::new();
+        let _ = event_registry();
+    }
 }

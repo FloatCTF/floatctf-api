@@ -3,12 +3,12 @@
 use sea_orm::{ActiveModelTrait, ActiveValue::Set, DatabaseConnection};
 use uuid::Uuid;
 
+use crate::entity::sea_orm_active_enums::{AwdEventStatus, GameboxStatus};
 use crate::modules::event::awd_team::{
     AwdError, AwdResult,
     domain::{AwdEventStatusExt, GameboxStatusExt},
     repo::{ban_repo, event_repo, gamebox_repo},
 };
-use crate::entity::sea_orm_active_enums::{AwdEventStatus, GameboxStatus};
 
 /// Reset a GameBox instance.
 /// Validates permissions and deducts reset penalty if applicable.

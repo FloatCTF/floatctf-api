@@ -17,6 +17,7 @@ use serde::Deserialize;
 use tracing::{info, warn};
 use uuid::Uuid;
 
+use crate::entity::sea_orm_active_enums::{AwdEventStatus, AwdPhase, RoundStatus};
 use crate::modules::event::awd_team::{
     crypto::{AwdCrypto, EncryptedBlob},
     domain::AwdEventStatusExt,
@@ -24,7 +25,6 @@ use crate::modules::event::awd_team::{
     repo::{event_repo, judge_repo, round_repo},
     service::{event_service, judge_service, network_policy_service},
 };
-use crate::entity::sea_orm_active_enums::{AwdEventStatus, AwdPhase, RoundStatus};
 use fcmc::AwdContainerRuntime;
 use std::sync::Arc;
 
@@ -71,7 +71,9 @@ impl TaskHandler for AwdAutoPrecheckHandler {
 /// Handler: Start a verified AWD event at its scheduled start time.
 pub struct AwdEventStartHandler {
     pub db: WebDb,
-    pub network: std::sync::Arc<dyn crate::modules::event::awd_team::infrastructure::network::AwdNetworkRuntime>,
+    pub network: std::sync::Arc<
+        dyn crate::modules::event::awd_team::infrastructure::network::AwdNetworkRuntime,
+    >,
 }
 
 #[async_trait]
@@ -159,8 +161,12 @@ impl TaskHandler for AwdRoundStartHandler {
         let phase_debug = format!("{:?}", phase);
 
         // Update event phase
-        crate::modules::event::awd_team::repo::event_repo::update_phase(self.db.get_ref(), awd_event.id, phase.clone())
-            .await?;
+        crate::modules::event::awd_team::repo::event_repo::update_phase(
+            self.db.get_ref(),
+            awd_event.id,
+            phase.clone(),
+        )
+        .await?;
 
         let now = chrono::Utc::now();
         let round_end = now + chrono::Duration::seconds(awd_event.round_duration_secs as i64);

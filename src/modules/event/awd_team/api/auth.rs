@@ -9,8 +9,8 @@ use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 use std::future::Future;
 use std::pin::Pin;
 
-use crate::modules::event::awd_team::crypto::AwdCrypto;
 use crate::entity::awd_events;
+use crate::modules::event::awd_team::crypto::AwdCrypto;
 use crate::prelude::WebDb;
 
 /// Identifies which internal service is making the request.

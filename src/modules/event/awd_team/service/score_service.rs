@@ -3,12 +3,12 @@
 use sea_orm::DatabaseConnection;
 use uuid::Uuid;
 
+use crate::entity::sea_orm_active_enums::ScoreEventType;
 use crate::modules::event::awd_team::{
     AwdError, AwdResult,
     domain::{IdempotencyKey, TeamScore},
     repo::score_repo,
 };
-use crate::entity::sea_orm_active_enums::ScoreEventType;
 
 /// Get the current scoreboard for an event, aggregated from the ledger.
 pub async fn get_scoreboard(

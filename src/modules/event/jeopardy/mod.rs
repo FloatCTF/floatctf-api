@@ -3,7 +3,7 @@
 //! Instance lifecycle, flag submission, scoring, scoreboard types, and launch
 //! helpers used by jeopardy_practice / jeopardy_single / jeopardy_team.
 
-pub(crate) mod api;
+pub mod api;
 pub(crate) mod application;
 pub(crate) mod domain;
 pub(crate) mod infrastructure;

@@ -215,16 +215,17 @@ pub async fn get_wireguard_config(
         .map_err(|e| UniError::DatabaseError(e.to_string()))?
         .ok_or_else(|| UniError::NotFound("Not in a team".into()))?;
 
-    let (peer, peer_privkey) = crate::modules::event::awd_team::service::wireguard_service::ensure_peer_for_user(
-        ctx.db.get_ref(),
-        awd.crypto.as_ref(),
-        awd.network.as_ref(),
-        event_id,
-        user.id,
-        membership.team_id,
-    )
-    .await
-    .map_err(UniError::from)?;
+    let (peer, peer_privkey) =
+        crate::modules::event::awd_team::service::wireguard_service::ensure_peer_for_user(
+            ctx.db.get_ref(),
+            awd.crypto.as_ref(),
+            awd.network.as_ref(),
+            event_id,
+            user.id,
+            membership.team_id,
+        )
+        .await
+        .map_err(UniError::from)?;
 
     let awd_event = awd_events::Entity::find()
         .filter(awd_events::Column::EventId.eq(event_id))

@@ -5,14 +5,13 @@ mod database;
 mod discussions;
 mod docker;
 mod download;
-mod dto;
+pub mod dto;
 mod event_announcements;
 mod event_challenges;
 mod event_logs;
 mod event_teams;
 mod event_users;
 mod event_writeups;
-mod events;
 mod instances;
 mod logs;
 mod scheduled_tasks;
@@ -167,20 +166,7 @@ pub fn config(cfg: &mut ServiceConfig) {
 
     cfg.service(
         scope("/events")
-            // POST /api/admin/events
-            .service(events::create_event)
-            // DELETE /api/admin/events
-            .service(events::delete_event)
-            // PATCH /api/admin/events/{event_id}
-            .service(events::patch_event)
-            // GET /api/admin/events
-            .service(events::get_events)
-            // GET /api/admin/events/{event_id}
-            .service(events::get_event)
-            // GET /api/admin/events/{event_id}/data
-            .service(events::get_data)
-            // GET /api/admin/events/{event_id}/report
-            .service(events::get_report)
+            .configure(crate::modules::event::common::api::configure_admin_routes)
             .service(
                 scope("/{event_id}/users")
                     // POST /api/admin/events/{event_id}/users

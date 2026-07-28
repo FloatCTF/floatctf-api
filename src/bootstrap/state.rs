@@ -7,12 +7,13 @@ use std::sync::Arc;
 
 use sea_orm::DatabaseConnection;
 
-use crate::modules::event::awd_team::crypto::AwdCrypto;
-use crate::modules::event::awd_team::infrastructure::network::AwdNetworkRuntime;
 use crate::core::AppConfig;
 use crate::infrastructure::audit::AuditService;
 use crate::infrastructure::realtime::EventPublisher;
 use crate::log::LogService;
+use crate::modules::event::EventModuleRegistry;
+use crate::modules::event::awd_team::crypto::AwdCrypto;
+use crate::modules::event::awd_team::infrastructure::network::AwdNetworkRuntime;
 use crate::scheduler::TaskScheduler;
 use fcmc::AwdContainerRuntime;
 
@@ -38,6 +39,8 @@ pub struct AppState {
     pub publisher: Arc<dyn EventPublisher>,
     /// Task scheduler.
     pub scheduler: Arc<TaskScheduler>,
+    /// Competition mode registry (Jeopardy modes + capability dispatch).
+    pub event_registry: EventModuleRegistry,
 }
 
 /// AWD-specific dependencies.
@@ -67,6 +70,7 @@ impl AppState {
         audit: AuditService,
         publisher: Arc<dyn EventPublisher>,
         scheduler: Arc<TaskScheduler>,
+        event_registry: EventModuleRegistry,
     ) -> Self {
         Self {
             config,
@@ -77,6 +81,7 @@ impl AppState {
             audit,
             publisher,
             scheduler,
+            event_registry,
         }
     }
 }

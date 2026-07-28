@@ -3,6 +3,7 @@
 use sea_orm::{ActiveModelTrait, ActiveValue::Set, DatabaseConnection};
 use uuid::Uuid;
 
+use crate::entity::sea_orm_active_enums::{AwdEventStatus, AwdPhase, RoundStatus};
 use crate::modules::event::awd_team::{
     AwdError, AwdResult,
     domain::AwdEventStatusExt,
@@ -10,7 +11,6 @@ use crate::modules::event::awd_team::{
     repo::{event_repo, round_repo},
     service::network_policy_service,
 };
-use crate::entity::sea_orm_active_enums::{AwdEventStatus, AwdPhase, RoundStatus};
 
 /// Start an AWD event: validate status, create first round, set hardening phase + policy.
 pub async fn start_event(

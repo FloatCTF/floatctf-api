@@ -22,14 +22,14 @@ use sea_orm::{
 use tracing::info;
 use uuid::Uuid;
 
+use crate::entity::{
+    awd_events, awd_precheck_runs,
+    sea_orm_active_enums::{AwdEventStatus, PrecheckStatus},
+};
 use crate::modules::event::awd_team::{
     AwdError, AwdResult,
     domain::{AwdEventStatusExt, Ipv4Cidr},
     repo::event_repo,
-};
-use crate::entity::{
-    awd_events, awd_precheck_runs,
-    sea_orm_active_enums::{AwdEventStatus, PrecheckStatus},
 };
 
 /// Run a manual precheck on an event.

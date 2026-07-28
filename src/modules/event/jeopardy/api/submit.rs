@@ -1,9 +1,13 @@
+use actix_web::web;
+
 use crate::{
     api::prelude::*,
     entity::{event_teams, event_writeup, events},
     modules::event::{
-        jeopardy::application::context::{EventContextBuilder, SubmitFlagRequest as ModeSubmitFlag},
-        registry::event_registry,
+        EventModuleRegistry,
+        jeopardy::application::context::{
+            EventContextBuilder, SubmitFlagRequest as ModeSubmitFlag,
+        },
     },
     prelude::*,
 };
@@ -24,6 +28,7 @@ pub struct SubmitFlagRequest {
 pub async fn submit_flag(
     user: UserJwtGuard,
     ctx: ReqCtx,
+    registry: web::Data<EventModuleRegistry>,
     sfr: Json<SubmitFlagRequest>,
 ) -> UniResult<()> {
     let user = user.into_inner();
@@ -50,7 +55,8 @@ pub async fn submit_flag(
         .await
         .map_err(|e| UniError::CustomError(format!("build event context error: {}", e)))?;
 
-    event_registry()
+    registry
+        .get_ref()
         .submit_flag(
             &event_ctx,
             ModeSubmitFlag {

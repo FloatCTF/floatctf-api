@@ -4,16 +4,15 @@ mod challenge_solves;
 mod challenge_writeups;
 mod challenges;
 mod discussions;
-mod download;
-mod events;
-mod instances;
-mod submit;
+pub mod download;
 mod super_admin;
 mod uploads;
 mod users;
 mod weapons;
+pub use crate::modules::event::common::api::{
+    __get_scoreboard, __get_trend, ScoreboardItem, TrendItem,
+};
 use actix_web::web::{ServiceConfig, scope};
-pub use events::{__get_scoreboard, __get_trend, ScoreboardItem, TrendItem};
 
 pub fn config(cfg: &mut ServiceConfig) {
     // POST /api/admin/session
@@ -74,11 +73,7 @@ pub fn config(cfg: &mut ServiceConfig) {
     );
 
     cfg.service(
-        scope("/submit")
-            // POST /api/submit/flag
-            .service(submit::submit_flag)
-            // POST /api/submit/writeup
-            .service(submit::submit_writeup),
+        scope("/submit").configure(crate::modules::event::jeopardy::api::configure_submit_routes),
     );
 
     cfg.service(
@@ -114,14 +109,7 @@ pub fn config(cfg: &mut ServiceConfig) {
 
     cfg.service(
         scope("/instances")
-            // GET /api/instances
-            .service(instances::get_instances)
-            // GET /api/instances/{instance_id}
-            .service(instances::get_instance)
-            // POST /api/instances/launch
-            .service(instances::launch_instance)
-            // DELETE /api/instances/{instance_id}
-            .service(instances::destroy_instance),
+            .configure(crate::modules::event::jeopardy::api::configure_instance_routes),
     );
     cfg.service(
         scope("/solves")
@@ -131,37 +119,7 @@ pub fn config(cfg: &mut ServiceConfig) {
             .service(challenge_solves::get_top_15_users),
     );
     cfg.service(
-        scope("/events")
-            // GET /api/events
-            .service(events::get_events)
-            // GET /api/events/{event_id}/challenges
-            .service(events::get_event_challenges)
-            // GET /api/events/{event_id}
-            .service(events::get_event)
-            // GET /api/events/{event_id}/capabilities
-            .service(events::get_event_capabilities)
-            // GET /api/events/{event_id}/instances
-            .service(events::get_event_instances)
-            // GET /api/events/{event_id}/challenges/{challenge_id}/instance
-            .service(events::get_event_challenge_instance)
-            // GET /api/events/{event_id}/scoreboard
-            .service(events::get_scoreboard)
-            // GET /api/events/{event_id}/announcements
-            .service(events::get_announcements)
-            // GET /api/events/{event_id}/trend
-            .service(events::get_trend)
-            // GET /api/events/{event_id}/own_wp
-            .service(events::get_own_wp)
-            // POST /api/events/{event_id}/join
-            .service(events::join_event)
-            // POST /api/events/{event_id}/leave
-            .service(events::leave_event)
-            // POST /api/events/{event_id}/teams
-            .service(events::create_team)
-            // POST /api/events/{event_id}/teams/{team_id}/join
-            .service(events::join_team)
-            // POST /api/events/{event_id}/teams/{team_id}/quit
-            .service(events::quit_team),
+        scope("/events").configure(crate::modules::event::common::api::configure_player_routes),
     );
 }
 

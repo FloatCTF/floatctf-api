@@ -18,15 +18,15 @@ use sea_orm::{
 use tracing::{error, info};
 use uuid::Uuid;
 
+use crate::entity::{
+    awd_events, awd_gamebox_instances, awd_gamebox_templates, awd_reset_records, awd_team_networks,
+    sea_orm_active_enums::{GameboxStatus, ScoreEventType},
+};
 use crate::modules::event::awd_team::{
     AwdError, AwdResult,
     domain::{AwdEventStatusExt, GameboxStatusExt},
     repo::{ban_repo, event_repo, gamebox_repo, score_repo},
     service::score_service,
-};
-use crate::entity::{
-    awd_events, awd_gamebox_instances, awd_gamebox_templates, awd_reset_records, awd_team_networks,
-    sea_orm_active_enums::{GameboxStatus, ScoreEventType},
 };
 
 /// Reset record created during a reset operation.

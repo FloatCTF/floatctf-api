@@ -25,7 +25,9 @@ use crate::{
     modules::event::{
         jeopardy::{
             application::context::EventContextBuilder,
-            domain::{scoreboard::ScoreboardItem, scoring::calculate_next_dynamic_score, trend::TrendItem},
+            domain::{
+                scoreboard::ScoreboardItem, scoring::calculate_next_dynamic_score, trend::TrendItem,
+            },
         },
         registry::event_registry,
     },

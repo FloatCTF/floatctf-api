@@ -177,3 +177,14 @@ src/awd/service/network_policy_service.rs:6:use crate::awd::system::firewall::Re
 src/awd/service/network_policy_service.rs:7:use crate::awd::{
 src/awd/service/precheck_service.rs:25:use crate::awd::{
 src/awd/service/event_service.rs:6:use crate::awd::{
+
+---
+
+## Migration status (post E0–E9 residual cleanup)
+
+- Old dirs deleted: `src/awd`, `modules/events|instances|submissions`, `strategies/`
+- Handlers live under `modules/event/common/api` and `modules/event/jeopardy/api`
+- `EventModuleRegistry` is on `AppState` and `web::Data`
+- Routes: `/api/events/{id}/awd/*`, `/api/admin/events/{id}/awd/*`, capabilities at `/api/events/{id}/capabilities`
+- Alignment check: `scripts/check_event_route_alignment.sh`
+- Boundary tests: `modules::event::registry::e9_boundary_tests`

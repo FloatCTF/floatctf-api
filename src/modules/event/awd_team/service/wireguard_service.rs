@@ -13,15 +13,15 @@ use sea_orm::{
 };
 use uuid::Uuid;
 
+use crate::entity::{
+    awd_events, awd_team_networks, awd_wireguard_peers, sea_orm_active_enums::WgPeerStatus,
+};
 use crate::modules::event::awd_team::{
     AwdError, AwdResult,
     crypto::{AwdCrypto, EncryptedBlob},
     domain::Ipv4Cidr,
     infrastructure::network::{AwdNetworkRuntime, WgKeyPair, generate_keypair},
     repo::wireguard_repo,
-};
-use crate::entity::{
-    awd_events, awd_team_networks, awd_wireguard_peers, sea_orm_active_enums::WgPeerStatus,
 };
 
 /// Generate a peer keypair (client private + public).

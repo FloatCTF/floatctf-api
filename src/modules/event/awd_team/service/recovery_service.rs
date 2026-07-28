@@ -6,6 +6,10 @@ use sea_orm::{
 use tracing::{error, info, warn};
 use uuid::Uuid;
 
+use crate::entity::{
+    awd_events, awd_gamebox_instances,
+    sea_orm_active_enums::{AwdEventStatus, GameboxStatus},
+};
 use crate::modules::event::awd_team::{
     AwdError, AwdResult,
     crypto::{AwdCrypto, EncryptedBlob},
@@ -13,10 +17,6 @@ use crate::modules::event::awd_team::{
     infrastructure::network::{AwdNetworkRuntime, EventNetworkIdentity, WireGuardDesiredState},
     repo::event_repo,
     service::network_policy_service,
-};
-use crate::entity::{
-    awd_events, awd_gamebox_instances,
-    sea_orm_active_enums::{AwdEventStatus, GameboxStatus},
 };
 use fcmc::AwdContainerRuntime;
 
@@ -79,9 +79,12 @@ async fn recover_event(
     let live_by_name: std::collections::HashMap<String, &fcmc::ContainerState> =
         live.iter().map(|c| (c.container_name.clone(), c)).collect();
 
-    let instances = crate::modules::event::awd_team::repo::gamebox_repo::find_instances_by_event(db, event.event_id)
-        .await
-        .map_err(|e| AwdError::Database(e.to_string()))?;
+    let instances = crate::modules::event::awd_team::repo::gamebox_repo::find_instances_by_event(
+        db,
+        event.event_id,
+    )
+    .await
+    .map_err(|e| AwdError::Database(e.to_string()))?;
 
     for instance in &instances {
         match live_by_name.get(&instance.container_name) {
@@ -199,14 +202,19 @@ pub async fn handle_network_error(
         .await
         .map_err(|e| AwdError::Database(e.to_string()))?;
 
-    if let Some(round) = crate::modules::event::awd_team::repo::round_repo::find_active_round(db, event_id)
-        .await
-        .map_err(|e| AwdError::Database(e.to_string()))?
+    if let Some(round) =
+        crate::modules::event::awd_team::repo::round_repo::find_active_round(db, event_id)
+            .await
+            .map_err(|e| AwdError::Database(e.to_string()))?
     {
         use crate::entity::sea_orm_active_enums::RoundStatus;
-        crate::modules::event::awd_team::repo::round_repo::update_round_status(db, round.id, RoundStatus::Paused)
-            .await
-            .map_err(|e| AwdError::Database(e.to_string()))?;
+        crate::modules::event::awd_team::repo::round_repo::update_round_status(
+            db,
+            round.id,
+            RoundStatus::Paused,
+        )
+        .await
+        .map_err(|e| AwdError::Database(e.to_string()))?;
     }
 
     Ok(())

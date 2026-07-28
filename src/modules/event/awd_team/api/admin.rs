@@ -285,10 +285,13 @@ pub async fn get_event_scores(
 
     let team_info: Vec<(uuid::Uuid, String)> = teams.into_iter().map(|t| (t.id, t.name)).collect();
 
-    let scores =
-        crate::modules::event::awd_team::service::score_service::get_scoreboard(ctx.db.get_ref(), event_id, &team_info)
-            .await
-            .map_err(UniError::from)?;
+    let scores = crate::modules::event::awd_team::service::score_service::get_scoreboard(
+        ctx.db.get_ref(),
+        event_id,
+        &team_info,
+    )
+    .await
+    .map_err(UniError::from)?;
 
     UniResponse::ok(scores.into()).into()
 }
@@ -303,10 +306,13 @@ pub async fn run_precheck(
     path: web::Path<Uuid>,
 ) -> UniResult<Uuid> {
     let event_id = path.into_inner();
-    let run_id =
-        crate::modules::event::awd_team::service::precheck_service::run_precheck(ctx.db.get_ref(), event_id, "manual")
-            .await
-            .map_err(UniError::from)?;
+    let run_id = crate::modules::event::awd_team::service::precheck_service::run_precheck(
+        ctx.db.get_ref(),
+        event_id,
+        "manual",
+    )
+    .await
+    .map_err(UniError::from)?;
     UniResponse::ok(run_id.into()).into()
 }
 
@@ -430,8 +436,8 @@ pub async fn rotate_tokens(
     ctx: ReqCtx,
     path: web::Path<Uuid>,
 ) -> UniResult<()> {
-    use crate::modules::event::awd_team::crypto::AwdCrypto;
     use crate::entity::awd_events;
+    use crate::modules::event::awd_team::crypto::AwdCrypto;
 
     let event_id = path.into_inner();
 

@@ -14,12 +14,13 @@ use tracing_actix_web::TracingLogger;
 
 use crate::{
     auth,
-    modules::event::awd_team::crypto::AwdCrypto,
     config::seed_default_settings,
     core::AppConfig,
     db,
     infrastructure::{audit::AuditService, database, docker, storage},
     log::LogService,
+    modules::event::EventModuleRegistry,
+    modules::event::awd_team::crypto::AwdCrypto,
 };
 
 pub use state::{AppState, AwdDependencies};
@@ -92,14 +93,17 @@ pub async fn run() -> std::io::Result<()> {
     let (broadcast_hub, publisher) = crate::infrastructure::realtime::build_realtime_from_env(256);
 
     // AWD host network runtime (shared by HTTP + scheduler).
-    let awd_network: Arc<dyn crate::modules::event::awd_team::infrastructure::network::AwdNetworkRuntime> =
-        match std::env::var("AWD_HOST_NETWORK").as_deref() {
-            Ok("1") | Ok("true") | Ok("TRUE") => {
-                info!("AWD_HOST_NETWORK enabled — using HostNetworkRuntime");
-                Arc::new(crate::modules::event::awd_team::infrastructure::network::HostNetworkRuntime::new())
-            }
-            _ => Arc::new(crate::modules::event::awd_team::infrastructure::network::NoopNetworkRuntime),
-        };
+    let awd_network: Arc<
+        dyn crate::modules::event::awd_team::infrastructure::network::AwdNetworkRuntime,
+    > = match std::env::var("AWD_HOST_NETWORK").as_deref() {
+        Ok("1") | Ok("true") | Ok("TRUE") => {
+            info!("AWD_HOST_NETWORK enabled — using HostNetworkRuntime");
+            Arc::new(
+                crate::modules::event::awd_team::infrastructure::network::HostNetworkRuntime::new(),
+            )
+        }
+        _ => Arc::new(crate::modules::event::awd_team::infrastructure::network::NoopNetworkRuntime),
+    };
 
     // Initialize scheduler
     let task_scheduler = scheduler::build_task_scheduler(
@@ -134,6 +138,7 @@ pub async fn run() -> std::io::Result<()> {
         audit_service,
         publisher.clone(),
         task_scheduler_arc.clone(),
+        EventModuleRegistry::new(),
     ));
 
     // AWD container runtime + crypto
@@ -153,10 +158,9 @@ pub async fn run() -> std::io::Result<()> {
                 e
             );
             web::Data::new(AwdDependencies {
-                crypto: Arc::new(AwdCrypto::new(crate::modules::event::awd_team::crypto::AwdSecret::new(vec![
-                    0u8;
-                    32
-                ]))),
+                crypto: Arc::new(AwdCrypto::new(
+                    crate::modules::event::awd_team::crypto::AwdSecret::new(vec![0u8; 32]),
+                )),
                 publisher: publisher.clone(),
                 containers: awd_containers,
                 network: awd_network,
@@ -179,6 +183,8 @@ pub async fn run() -> std::io::Result<()> {
             .wrap(cors)
             // New centralized state
             .app_data(app_state.clone())
+            // Same registry instance as AppState (handlers may extract either)
+            .app_data(web::Data::new(app_state.get_ref().event_registry.clone()))
             .app_data(awd_deps.clone())
             // Concrete hub for SSE / WS fan-out (subscribe)
             .app_data(web::Data::from(broadcast_hub.clone()))

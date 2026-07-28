@@ -12,11 +12,7 @@ use crate::modules::event::jeopardy::{
         context::{EventContext, ModeInstanceResult, SubmitFlagRequest},
         instance_service::InstanceService,
     },
-    domain::{
-        policy::JeopardyModePolicy,
-        scoreboard::ScoreboardItem,
-        trend::TrendItem,
-    },
+    domain::{policy::JeopardyModePolicy, scoreboard::ScoreboardItem, trend::TrendItem},
     submit_practice,
 };
 use crate::{db::WebDb, entity::events};
@@ -146,11 +142,7 @@ impl JeopardyPracticeServices {
         Err(anyhow!("event type not supported"))
     }
 
-    pub async fn get_trend(
-        &self,
-        _db: &WebDb,
-        _event: &events::Model,
-    ) -> Result<Vec<TrendItem>> {
+    pub async fn get_trend(&self, _db: &WebDb, _event: &events::Model) -> Result<Vec<TrendItem>> {
         Err(anyhow!("event type not supported"))
     }
 
