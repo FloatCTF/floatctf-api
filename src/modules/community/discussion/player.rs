@@ -98,7 +98,7 @@ pub async fn get_discussion(
     let discussion = discussions::Entity::find_by_id(discussion_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(
+        .ok_or(AppError::NotFound(format!(
             "Discussion {} not exist",
             discussion_id
         )))?;
@@ -191,14 +191,14 @@ pub async fn patch_discussion(
     let discussion = discussions::Entity::find_by_id(discussion_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(
+        .ok_or(AppError::NotFound(format!(
             "Discussion {} not exist",
             discussion_id
         )))?;
 
     // Check if user is the author
     if discussion.author_id != user.id {
-        return UniError::NotEnoughPermission.into();
+        return AppError::Forbidden("Not enough permission".into()).into();
     }
 
     let mut m = discussion.into_active_model();
@@ -233,14 +233,14 @@ pub async fn delete_discussion(user: UserJwtGuard, ctx: ReqCtx, path: Path<Uuid>
     let discussion = discussions::Entity::find_by_id(discussion_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(
+        .ok_or(AppError::NotFound(format!(
             "Discussion {} not exist",
             discussion_id
         )))?;
 
     // Check if user is the author
     if discussion.author_id != user.id {
-        return UniError::NotEnoughPermission.into();
+        return AppError::Forbidden("Not enough permission".into()).into();
     }
 
     let discussion_title = discussion.title.clone();

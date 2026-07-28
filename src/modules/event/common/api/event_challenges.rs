@@ -37,7 +37,7 @@ pub async fn add_challenge(
     let event = events::Entity::find_by_id(event_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!("event {} not exist", event_id)))?;
+        .ok_or(AppError::NotFound(format!("event {} not exist", event_id)))?;
 
     let mut event_challenges_list = Vec::new();
 
@@ -53,7 +53,7 @@ pub async fn add_challenge(
         let challenge = challenges::Entity::find_by_id(challenge_id)
             .one(ctx.db.get_ref())
             .await?
-            .ok_or(UniError::NotFound(format!(
+            .ok_or(AppError::NotFound(format!(
                 "challenge {} not exist",
                 challenge_id
             )))?;
@@ -176,7 +176,7 @@ pub async fn get_challenges(
     let event = events::Entity::find_by_id(event_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", event_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", event_id)))?;
 
     // 跨表过滤：name / category 属于 challenges 表，通过 resolve_cross_filters 预查 ID
     let cross_ids = resolve_cross_filters::<challenges::Entity>(
@@ -240,7 +240,7 @@ pub async fn get_challenges(
         let challenge = challenges::Entity::find_by_id(ec.challenge_id)
             .one(ctx.db.get_ref())
             .await?
-            .ok_or(UniError::NotFound(format!(
+            .ok_or(AppError::NotFound(format!(
                 "challenge {} not exist",
                 ec.challenge_id
             )))?;
@@ -271,7 +271,7 @@ pub async fn hidden_challenges(
     let event = events::Entity::find_by_id(event_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", event_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", event_id)))?;
 
     let mut event_challenges_list = Vec::new();
 
@@ -279,14 +279,14 @@ pub async fn hidden_challenges(
         let challenge = challenges::Entity::find_by_id(challenge_id)
             .one(ctx.db.get_ref())
             .await?
-            .ok_or(UniError::NotFound(format!(" {} not exist", challenge_id)))?;
+            .ok_or(AppError::NotFound(format!(" {} not exist", challenge_id)))?;
 
         let event_challenge = event_challenges::Entity::find()
             .filter(event_challenges::Column::EventId.eq(event.id))
             .filter(event_challenges::Column::ChallengeId.eq(challenge.id))
             .one(ctx.db.get_ref())
             .await?
-            .ok_or(UniError::NotFound(format!(" {} not exist", challenge_id)))?;
+            .ok_or(AppError::NotFound(format!(" {} not exist", challenge_id)))?;
 
         let mut event_challenge: event_challenges::ActiveModel = event_challenge.into();
         event_challenge.hidden = Set(true);
@@ -300,14 +300,14 @@ pub async fn hidden_challenges(
             let challenge = challenges::Entity::find_by_id(challenge_id)
                 .one(ctx.db.get_ref())
                 .await?
-                .ok_or(UniError::NotFound(format!(" {} not exist", challenge_id)))?;
+                .ok_or(AppError::NotFound(format!(" {} not exist", challenge_id)))?;
 
             let event_challenge = event_challenges::Entity::find()
                 .filter(event_challenges::Column::EventId.eq(event.id))
                 .filter(event_challenges::Column::ChallengeId.eq(challenge.id))
                 .one(ctx.db.get_ref())
                 .await?
-                .ok_or(UniError::NotFound(format!(" {} not exist", challenge_id)))?;
+                .ok_or(AppError::NotFound(format!(" {} not exist", challenge_id)))?;
 
             let mut event_challenge: event_challenges::ActiveModel = event_challenge.into();
             event_challenge.hidden = Set(true);
@@ -354,7 +354,7 @@ pub async fn open_challenges(
     let event = events::Entity::find_by_id(event_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", event_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", event_id)))?;
 
     let mut event_challenges_list = Vec::new();
 
@@ -362,14 +362,14 @@ pub async fn open_challenges(
         let challenge = challenges::Entity::find_by_id(challenge_id)
             .one(ctx.db.get_ref())
             .await?
-            .ok_or(UniError::NotFound(format!(" {} not exist", challenge_id)))?;
+            .ok_or(AppError::NotFound(format!(" {} not exist", challenge_id)))?;
 
         let event_challenge = event_challenges::Entity::find()
             .filter(event_challenges::Column::EventId.eq(event.id))
             .filter(event_challenges::Column::ChallengeId.eq(challenge.id))
             .one(ctx.db.get_ref())
             .await?
-            .ok_or(UniError::NotFound(format!(" {} not exist", challenge_id)))?;
+            .ok_or(AppError::NotFound(format!(" {} not exist", challenge_id)))?;
 
         let mut event_challenge: event_challenges::ActiveModel = event_challenge.into();
         event_challenge.hidden = Set(false);
@@ -383,14 +383,14 @@ pub async fn open_challenges(
             let challenge = challenges::Entity::find_by_id(challenge_id)
                 .one(ctx.db.get_ref())
                 .await?
-                .ok_or(UniError::NotFound(format!(" {} not exist", challenge_id)))?;
+                .ok_or(AppError::NotFound(format!(" {} not exist", challenge_id)))?;
 
             let event_challenge = event_challenges::Entity::find()
                 .filter(event_challenges::Column::EventId.eq(event.id))
                 .filter(event_challenges::Column::ChallengeId.eq(challenge.id))
                 .one(ctx.db.get_ref())
                 .await?
-                .ok_or(UniError::NotFound(format!(" {} not exist", challenge_id)))?;
+                .ok_or(AppError::NotFound(format!(" {} not exist", challenge_id)))?;
 
             let mut event_challenge: event_challenges::ActiveModel = event_challenge.into();
             event_challenge.hidden = Set(false);

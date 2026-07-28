@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    api::{FilterMapping, UniError, prelude::*},
+    api::{FilterMapping, AppError, prelude::*},
     entity::{
         challenges, event_announcements, event_challenge_solves, event_challenges,
         event_team_members, event_teams, event_users, events, instances,
@@ -84,12 +84,12 @@ pub enum EventStatus {
 }
 
 impl EventStatus {
-    pub async fn check(db: &DatabaseConnection, event_id: &Uuid) -> Result<Self, UniError> {
+    pub async fn check(db: &DatabaseConnection, event_id: &Uuid) -> Result<Self, AppError> {
         let event = events::Entity::find_by_id(*event_id)
             .filter(events::Column::Hidden.eq(false))
             .one(db)
             .await?
-            .ok_or(UniError::NotFound("event not found".to_string()))?;
+            .ok_or(AppError::NotFound("event not found".to_string()))?;
 
         let now = Utc::now();
         if now < event.start_time {
@@ -102,7 +102,7 @@ impl EventStatus {
     }
 
     /// Variant that accepts `WebDb` (legacy call sites).
-    pub async fn check_web(db: &WebDb, event_id: &Uuid) -> Result<Self, UniError> {
+    pub async fn check_web(db: &WebDb, event_id: &Uuid) -> Result<Self, AppError> {
         Self::check(db.get_ref(), event_id).await
     }
 }
@@ -133,12 +133,12 @@ pub async fn get_event_info(
     db: &DatabaseConnection,
     event_id: Uuid,
     user_id: Uuid,
-) -> Result<EventInfo, UniError> {
+) -> Result<EventInfo, AppError> {
     let event = events::Entity::find_by_id(event_id)
         .filter(events::Column::Hidden.eq(false))
         .one(db)
         .await?
-        .ok_or(UniError::NotFound("event not found".to_string()))?;
+        .ok_or(AppError::NotFound("event not found".to_string()))?;
 
     let joined = event_users::Entity::find_by_id((event_id, user_id))
         .one(db)
@@ -187,16 +187,16 @@ pub async fn list_event_challenges(
     db: &WebDb,
     event_id: Uuid,
     user: &users::Model,
-) -> Result<Vec<EventChallengeResult>, UniError> {
+) -> Result<Vec<EventChallengeResult>, AppError> {
     let event = events::Entity::find_by_id(event_id)
         .filter(events::Column::Hidden.eq(false))
         .one(db.get_ref())
         .await?
-        .ok_or(UniError::NotFound("event not found".to_string()))?;
+        .ok_or(AppError::NotFound("event not found".to_string()))?;
 
     match EventStatus::check_web(db, &event.id).await? {
         EventStatus::NotStarted => {
-            return Err(UniError::CustomError("Event is not start".to_string()));
+            return Err(AppError::BadRequest("Event is not start".to_string()));
         }
         EventStatus::Ongoing | EventStatus::Ended => {}
     }
@@ -207,7 +207,7 @@ pub async fn list_event_challenges(
         .is_some();
 
     if !joined {
-        return Err(UniError::CustomError("not joined".to_string()));
+        return Err(AppError::BadRequest("not joined".to_string()));
     }
 
     let c_ec = event
@@ -229,13 +229,13 @@ pub async fn list_event_challenges(
             let (solved, solved_no) = event_registry()
                 .challenge_solve_status(db, &event, user, c.id)
                 .await
-                .map_err(|e| UniError::CustomError(format!("{}", e)))?;
+                .map_err(|e| AppError::BadRequest(format!("{}", e)))?;
 
             let current_points =
                 calculate_next_dynamic_score(db.get_ref(), event_challenge.points, solved_count)
                     .await
                     .map_err(|e| {
-                        UniError::CustomError(format!("calculate_next_dynamic_score error: {}", e))
+                        AppError::BadRequest(format!("calculate_next_dynamic_score error: {}", e))
                     })?;
             result.push(EventChallengeResult {
                 challenge: c,
@@ -255,12 +255,12 @@ pub async fn list_event_instances(
     docker: WebDocker,
     event_id: Uuid,
     user: users::Model,
-) -> Result<Vec<EventInstanceResult>, UniError> {
+) -> Result<Vec<EventInstanceResult>, AppError> {
     let event = events::Entity::find_by_id(event_id)
         .filter(events::Column::Hidden.eq(false))
         .one(db.get_ref())
         .await?
-        .ok_or(UniError::NotFound("event not found".to_string()))?;
+        .ok_or(AppError::NotFound("event not found".to_string()))?;
 
     let event_ctx = EventContextBuilder::new()
         .db(db)
@@ -269,12 +269,12 @@ pub async fn list_event_instances(
         .event(Some(event))
         .build()
         .await
-        .map_err(|e| UniError::CustomError(format!("build event context error: {}", e)))?;
+        .map_err(|e| AppError::BadRequest(format!("build event context error: {}", e)))?;
 
     let instances = event_registry()
         .get_instances(&event_ctx)
         .await
-        .map_err(|e| UniError::CustomError(format!("get_instances error: {}", e)))?;
+        .map_err(|e| AppError::BadRequest(format!("get_instances error: {}", e)))?;
 
     Ok(instances
         .into_iter()
@@ -292,12 +292,12 @@ pub async fn get_challenge_instance(
     event_id: Uuid,
     challenge_id: Uuid,
     user: users::Model,
-) -> Result<instances::Model, UniError> {
+) -> Result<instances::Model, AppError> {
     let event = events::Entity::find_by_id(event_id)
         .filter(events::Column::Hidden.eq(false))
         .one(db.get_ref())
         .await?
-        .ok_or(UniError::NotFound("event not found".to_string()))?;
+        .ok_or(AppError::NotFound("event not found".to_string()))?;
 
     let event_ctx = EventContextBuilder::new()
         .db(db)
@@ -306,12 +306,12 @@ pub async fn get_challenge_instance(
         .event(Some(event))
         .build()
         .await
-        .map_err(|e| UniError::CustomError(format!("build event context error: {}", e)))?;
+        .map_err(|e| AppError::BadRequest(format!("build event context error: {}", e)))?;
 
     event_registry()
         .get_instance_by_challenge_id(&event_ctx, challenge_id)
         .await
-        .map_err(|e| UniError::CustomError(format!("get_instance_by_challenge_id error: {}", e)))
+        .map_err(|e| AppError::BadRequest(format!("get_instance_by_challenge_id error: {}", e)))
 }
 
 // ── Team membership workflows ─────────────────────────────────────────────
@@ -322,16 +322,16 @@ pub async fn create_team(
     event_id: Uuid,
     user_id: Uuid,
     name: String,
-) -> Result<event_teams::Model, UniError> {
+) -> Result<event_teams::Model, AppError> {
     let event = events::Entity::find_by_id(event_id)
         .filter(events::Column::Hidden.eq(false))
         .one(db.get_ref())
         .await?
-        .ok_or(UniError::NotFound("event not found".to_string()))?;
+        .ok_or(AppError::NotFound("event not found".to_string()))?;
 
     match EventStatus::check_web(db, &event.id).await? {
         EventStatus::Ongoing | EventStatus::Ended => {
-            return Err(UniError::CustomError("Event has not yet begun".to_string()));
+            return Err(AppError::BadRequest("Event has not yet begun".to_string()));
         }
         EventStatus::NotStarted => {}
     }
@@ -341,7 +341,7 @@ pub async fn create_team(
         .await?;
 
     if event_user.is_some() {
-        return Err(UniError::CustomError("already joined team".to_string()));
+        return Err(AppError::BadRequest("already joined team".to_string()));
     }
 
     let team = event_teams::ActiveModel {
@@ -379,17 +379,17 @@ pub async fn quit_team(
     event_id: Uuid,
     team_id: Uuid,
     user_id: Uuid,
-) -> Result<(), UniError> {
+) -> Result<(), AppError> {
     let team_member = event_team_members::Entity::find_by_id((event_id, team_id, user_id))
         .one(db)
         .await?
-        .ok_or(UniError::NotFound("You are not of the team".to_string()))?;
+        .ok_or(AppError::NotFound("You are not of the team".to_string()))?;
 
     if team_member.role == EventTeamMemberRole::Captain {
         let team = event_teams::Entity::find_by_id(team_id)
             .one(db)
             .await?
-            .ok_or(UniError::NotFound("team not found".to_string()))?;
+            .ok_or(AppError::NotFound("team not found".to_string()))?;
         team.delete(db).await?;
     } else {
         team_member.delete(db).await?;
@@ -398,7 +398,7 @@ pub async fn quit_team(
     let event_user = event_users::Entity::find_by_id((event_id, user_id))
         .one(db)
         .await?
-        .ok_or(UniError::NotFound("You are not of the event".to_string()))?;
+        .ok_or(AppError::NotFound("You are not of the event".to_string()))?;
     event_user.delete(db).await?;
     Ok(())
 }
@@ -408,18 +408,18 @@ pub async fn join_team(
     event_id: Uuid,
     team_id: Uuid,
     user_id: Uuid,
-) -> Result<event_teams::Model, UniError> {
+) -> Result<event_teams::Model, AppError> {
     let team_member = event_team_members::Entity::find_by_id((event_id, team_id, user_id))
         .one(db)
         .await?;
 
     if team_member.is_some() {
-        return Err(UniError::CustomError("already joined team".to_string()));
+        return Err(AppError::BadRequest("already joined team".to_string()));
     }
     let event_team = event_teams::Entity::find_by_id(team_id)
         .one(db)
         .await?
-        .ok_or(UniError::NotFound("team not found".to_string()))?;
+        .ok_or(AppError::NotFound("team not found".to_string()))?;
 
     event_team_members::ActiveModel {
         event_id: Set(event_id),
@@ -447,14 +447,14 @@ pub async fn leave_team(
     event_id: Uuid,
     team_id: Uuid,
     user_id: Uuid,
-) -> Result<(), UniError> {
+) -> Result<(), AppError> {
     let team_member = event_team_members::Entity::find_by_id((event_id, team_id, user_id))
         .one(db)
         .await?
-        .ok_or(UniError::NotFound("You are not of the team".to_string()))?;
+        .ok_or(AppError::NotFound("You are not of the team".to_string()))?;
 
     if team_member.role == EventTeamMemberRole::Captain {
-        return Err(UniError::CustomError(
+        return Err(AppError::BadRequest(
             "Captain can't leave team".to_string(),
         ));
     }
@@ -469,20 +469,20 @@ pub async fn join_event(
     db: &WebDb,
     event_id: Uuid,
     user_id: Uuid,
-) -> Result<(events::Model, event_users::Model), UniError> {
+) -> Result<(events::Model, event_users::Model), AppError> {
     let event = events::Entity::find_by_id(event_id)
         .filter(events::Column::Hidden.eq(false))
         .one(db.get_ref())
         .await?
-        .ok_or(UniError::NotFound("event not found".to_string()))?;
+        .ok_or(AppError::NotFound("event not found".to_string()))?;
 
     if !event.allow_join {
-        return Err(UniError::CustomError("event not allow join".to_string()));
+        return Err(AppError::BadRequest("event not allow join".to_string()));
     }
 
     match EventStatus::check_web(db, &event.id).await? {
         EventStatus::Ongoing | EventStatus::Ended => {
-            return Err(UniError::CustomError("Event has not yet begun".to_string()));
+            return Err(AppError::BadRequest("Event has not yet begun".to_string()));
         }
         EventStatus::NotStarted => {}
     }
@@ -502,19 +502,19 @@ pub async fn leave_event(
     db: &WebDb,
     event_id: Uuid,
     user_id: Uuid,
-) -> Result<(events::Model, u64), UniError> {
+) -> Result<(events::Model, u64), AppError> {
     let event = events::Entity::find_by_id(event_id)
         .filter(events::Column::Hidden.eq(false))
         .one(db.get_ref())
         .await?
-        .ok_or(UniError::NotFound("event not found".to_string()))?;
+        .ok_or(AppError::NotFound("event not found".to_string()))?;
     if !event.allow_join {
-        return Err(UniError::CustomError("event not allow leave".to_string()));
+        return Err(AppError::BadRequest("event not allow leave".to_string()));
     }
 
     match EventStatus::check_web(db, &event.id).await? {
         EventStatus::Ongoing | EventStatus::Ended => {
-            return Err(UniError::CustomError("Event has not yet begun".to_string()));
+            return Err(AppError::BadRequest("Event has not yet begun".to_string()));
         }
         EventStatus::NotStarted => {}
     }
@@ -522,7 +522,7 @@ pub async fn leave_event(
     let event_user = event_users::Entity::find_by_id((event_id, user_id))
         .one(db.get_ref())
         .await?
-        .ok_or(UniError::NotFound("event user not found".to_string()))?;
+        .ok_or(AppError::NotFound("event user not found".to_string()))?;
 
     let rows = event_user.delete(db.get_ref()).await?.rows_affected;
     Ok((event, rows))
@@ -534,34 +534,34 @@ pub async fn get_scoreboard(db: WebDb, event_id: Uuid) -> anyhow::Result<Vec<Sco
     let event = events::Entity::find_by_id(event_id)
         .one(db.get_ref())
         .await?
-        .ok_or(UniError::NotFound("event not found".to_string()))?;
+        .ok_or(AppError::NotFound("event not found".to_string()))?;
 
     event_registry()
         .get_scoreboard(&db, &event)
         .await
-        .map_err(|e| UniError::CustomError(format!("{}", e)).into())
+        .map_err(|e| AppError::BadRequest(format!("{}", e)).into())
 }
 
 pub async fn get_trend(db: WebDb, event_id: Uuid) -> anyhow::Result<Vec<TrendItem>> {
     let event = events::Entity::find_by_id(event_id)
         .one(db.get_ref())
         .await?
-        .ok_or(UniError::NotFound("event not found".to_string()))?;
+        .ok_or(AppError::NotFound("event not found".to_string()))?;
 
     event_registry()
         .get_trend(&db, &event)
         .await
-        .map_err(|e| UniError::CustomError(format!("{}", e)).into())
+        .map_err(|e| AppError::BadRequest(format!("{}", e)).into())
 }
 
 /// Scoreboard with pre-start challenge list blanked.
 pub async fn get_scoreboard_for_player(
     db: WebDb,
     event_id: Uuid,
-) -> Result<Vec<ScoreboardItem>, UniError> {
+) -> Result<Vec<ScoreboardItem>, AppError> {
     let mut scoreboard = get_scoreboard(db.clone(), event_id)
         .await
-        .map_err(|e| UniError::CustomError(format!("{}", e)))?;
+        .map_err(|e| AppError::BadRequest(format!("{}", e)))?;
 
     match EventStatus::check_web(&db, &event_id).await? {
         EventStatus::NotStarted => {
@@ -577,7 +577,7 @@ pub async fn get_scoreboard_for_player(
 pub async fn list_announcements(
     db: &DatabaseConnection,
     event_id: Uuid,
-) -> Result<Vec<event_announcements::Model>, UniError> {
+) -> Result<Vec<event_announcements::Model>, AppError> {
     Ok(event_announcements::Entity::find()
         .filter(event_announcements::Column::EventId.eq(event_id))
         .order_by_desc(event_announcements::Column::CreatedAt)
@@ -590,17 +590,17 @@ pub async fn own_writeup_file_url(
     db: &WebDb,
     event_id: Uuid,
     user: &users::Model,
-) -> Result<String, UniError> {
+) -> Result<String, AppError> {
     let event = events::Entity::find_by_id(event_id)
         .one(db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!("event {} not found", event_id)))?;
+        .ok_or(AppError::NotFound(format!("event {} not found", event_id)))?;
 
     event_registry()
         .own_writeup_file_url(db, &event, user)
         .await
-        .map_err(|e| UniError::CustomError(format!("{}", e)))?
-        .ok_or(UniError::NotFound("Has no wp".into()))
+        .map_err(|e| AppError::BadRequest(format!("{}", e)))?
+        .ok_or(AppError::NotFound("Has no wp".into()))
 }
 
 // ── Filter helpers for list endpoints (keep FilterMapping construction here) ─

@@ -8,10 +8,10 @@ use sea_orm::{
 use uuid::Uuid;
 
 use super::dto::{CreateWeaponRequest, PatchWeaponRequest};
-use crate::api::UniError;
+use crate::api::AppError;
 use crate::entity::weapons;
 
-pub async fn list_all_admin(db: &DatabaseConnection) -> Result<Vec<weapons::Model>, UniError> {
+pub async fn list_all_admin(db: &DatabaseConnection) -> Result<Vec<weapons::Model>, AppError> {
     Ok(weapons::Entity::find()
         .order_by_desc(weapons::Column::UpdatedAt)
         .all(db)
@@ -21,7 +21,7 @@ pub async fn list_all_admin(db: &DatabaseConnection) -> Result<Vec<weapons::Mode
 pub async fn create(
     db: &DatabaseConnection,
     req: CreateWeaponRequest,
-) -> Result<weapons::Model, UniError> {
+) -> Result<weapons::Model, AppError> {
     let weapon = weapons::ActiveModel {
         name: Set(req.name),
         category: Set(req.category),
@@ -38,11 +38,11 @@ pub async fn patch(
     db: &DatabaseConnection,
     weapon_id: Uuid,
     req: PatchWeaponRequest,
-) -> Result<weapons::Model, UniError> {
+) -> Result<weapons::Model, AppError> {
     let mut weapon = weapons::Entity::find_by_id(weapon_id)
         .one(db)
         .await?
-        .ok_or(UniError::NotFound(format!(
+        .ok_or(AppError::NotFound(format!(
             "Weapon {} not exist",
             weapon_id
         )))?
@@ -70,7 +70,7 @@ pub async fn patch(
     Ok(weapon.update(db).await?)
 }
 
-pub async fn delete_many(db: &DatabaseConnection, id_list: Vec<Uuid>) -> Result<u64, UniError> {
+pub async fn delete_many(db: &DatabaseConnection, id_list: Vec<Uuid>) -> Result<u64, AppError> {
     Ok(weapons::Entity::delete_many()
         .filter(weapons::Column::Id.is_in(id_list))
         .exec(db)
@@ -84,13 +84,13 @@ pub async fn upload_file(
     weapon_id: Uuid,
     file_path: &std::path::Path,
     file_name: String,
-) -> Result<(), UniError> {
+) -> Result<(), AppError> {
     let s3_key = format!("weapons/{}", file_name);
 
     let body = ByteStream::from(
         tokio::fs::read(file_path)
             .await
-            .map_err(|e| UniError::InternalError(format!("Failed to read weapon file: {}", e)))?,
+            .map_err(|e| AppError::Internal(format!("Failed to read weapon file: {}", e)))?,
     );
 
     rustfs
@@ -100,12 +100,12 @@ pub async fn upload_file(
         .body(body)
         .send()
         .await
-        .map_err(|e| UniError::InternalError(format!("Failed to upload weapon to S3: {}", e)))?;
+        .map_err(|e| AppError::Internal(format!("Failed to upload weapon to S3: {}", e)))?;
 
     let mut weapon = weapons::Entity::find_by_id(weapon_id)
         .one(db)
         .await?
-        .ok_or(UniError::NotFound(format!(
+        .ok_or(AppError::NotFound(format!(
             "Weapon {} not exist",
             weapon_id
         )))?

@@ -83,7 +83,7 @@ pub async fn patch_challenge_set(
     let challenge_set = challenge_sets::Entity::find_by_id(challenge_set_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(
+        .ok_or(AppError::NotFound(format!(
             "challenge set {} not found",
             challenge_set_id
         )))?;

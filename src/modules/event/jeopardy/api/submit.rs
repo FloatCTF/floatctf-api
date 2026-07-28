@@ -39,7 +39,7 @@ pub async fn submit_flag(
         Some(event_id) => events::Entity::find_by_id(event_id)
             .one(ctx.db.get_ref())
             .await?
-            .ok_or(UniError::NotFound("no event".into()))?
+            .ok_or(AppError::NotFound("no event".into()))?
             .into(),
         None => None,
     };
@@ -52,7 +52,7 @@ pub async fn submit_flag(
         .resolve_team()
         .build()
         .await
-        .map_err(|e| UniError::CustomError(format!("build event context error: {}", e)))?;
+        .map_err(|e| AppError::BadRequest(format!("build event context error: {}", e)))?;
 
     registry
         .get_ref()
@@ -64,7 +64,7 @@ pub async fn submit_flag(
             },
         )
         .await
-        .map_err(|e| UniError::CustomError(format!("submit flag error: {}", e)))?;
+        .map_err(|e| AppError::BadRequest(format!("submit flag error: {}", e)))?;
 
     if let Some(_event_id) = sfr.event_id {
         ctx.log
@@ -124,7 +124,7 @@ pub async fn submit_writeup(
             let team = event_teams::Entity::find_by_id(team_id)
                 .one(ctx.db.get_ref())
                 .await?
-                .ok_or(UniError::NotFound("no team".into()))?;
+                .ok_or(AppError::NotFound("no team".into()))?;
             format!("{}/{}/{}.pdf", event_id, team.id, team.name)
         } else {
             format!("{}/{}/{}.pdf", event_id, user.id, user.nickname)
@@ -136,7 +136,7 @@ pub async fn submit_writeup(
     let body = ByteStream::from(
         tokio::fs::read(&writeup_file.file.path())
             .await
-            .map_err(|e| UniError::InternalError(format!("Failed to read writeup file: {}", e)))?,
+            .map_err(|e| AppError::Internal(format!("Failed to read writeup file: {}", e)))?,
     );
 
     ctx.rustfs
@@ -147,7 +147,7 @@ pub async fn submit_writeup(
         .content_type("application/pdf")
         .send()
         .await
-        .map_err(|e| UniError::InternalError(format!("Failed to upload writeup to S3: {}", e)))?;
+        .map_err(|e| AppError::Internal(format!("Failed to upload writeup to S3: {}", e)))?;
 
     // 插入或更新数据库
     use sea_orm::sea_query::OnConflict;
@@ -176,7 +176,7 @@ pub async fn submit_writeup(
     let event = events::Entity::find_by_id(event_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound("event not found".to_string()))?;
+        .ok_or(AppError::NotFound("event not found".to_string()))?;
 
     ctx.log
         .add_event_log(

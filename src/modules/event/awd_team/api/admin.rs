@@ -9,7 +9,7 @@ use sea_orm::{
 use uuid::Uuid;
 
 use crate::{
-    api::{UniError, UniResponse, UniResult, extractor::auth::SuperAdminJwtGuard, prelude::*},
+    api::{AppError, UniResponse, UniResult, extractor::auth::SuperAdminJwtGuard, prelude::*},
     modules::event::awd_team::{
         domain::AwdEventStatusExt,
         repo::{ban_repo, event_repo, round_repo},
@@ -37,27 +37,27 @@ pub async fn create_awd_event(
 
     // Initialize crypto for token encryption
     let crypto =
-        AwdCrypto::from_env_secret().map_err(|e| UniError::InternalError(e.to_string()))?;
+        AwdCrypto::from_env_secret().map_err(|e| AppError::Internal(e.to_string()))?;
 
     // Generate and encrypt event secret
     let event_secret = AwdCrypto::generate_event_secret();
     let secret_aad = AwdCrypto::build_aad(event_id, "event_secret");
     let secret_blob = crypto
         .encrypt(&event_secret, &secret_aad, 1)
-        .map_err(|e| UniError::InternalError(e.to_string()))?;
+        .map_err(|e| AppError::Internal(e.to_string()))?;
 
     // Generate and encrypt internal tokens
     let fs_token = AwdCrypto::generate_token();
     let fs_aad = AwdCrypto::build_aad(event_id, "internal_token");
     let fs_blob = crypto
         .encrypt(&fs_token, &fs_aad, 1)
-        .map_err(|e| UniError::InternalError(e.to_string()))?;
+        .map_err(|e| AppError::Internal(e.to_string()))?;
 
     let js_token = AwdCrypto::generate_token();
     let js_aad = AwdCrypto::build_aad(event_id, "internal_token");
     let js_blob = crypto
         .encrypt(&js_token, &js_aad, 1)
-        .map_err(|e| UniError::InternalError(e.to_string()))?;
+        .map_err(|e| AppError::Internal(e.to_string()))?;
 
     // Create the awd_events record
     use crate::entity::awd_events;
@@ -83,7 +83,7 @@ pub async fn create_awd_event(
     let inserted = model
         .insert(ctx.db.get_ref())
         .await
-        .map_err(|e| UniError::DatabaseError(e.to_string()))?;
+        .map_err(|e| AppError::Database(e.to_string()))?;
 
     UniResponse::ok(inserted.id.into()).into()
 }
@@ -99,7 +99,7 @@ pub async fn start_awd_event(
     let event_id = path.into_inner();
     event_service::start_event(ctx.db.get_ref(), awd.network.as_ref(), event_id)
         .await
-        .map_err(UniError::from)?;
+        .map_err(AppError::from)?;
     UniResponse::ok_none().into()
 }
 
@@ -114,7 +114,7 @@ pub async fn pause_awd_event(
     let event_id = path.into_inner();
     event_service::pause_event(ctx.db.get_ref(), awd.network.as_ref(), event_id)
         .await
-        .map_err(UniError::from)?;
+        .map_err(AppError::from)?;
     UniResponse::ok_none().into()
 }
 
@@ -129,7 +129,7 @@ pub async fn resume_awd_event(
     let event_id = path.into_inner();
     event_service::resume_event(ctx.db.get_ref(), awd.network.as_ref(), event_id)
         .await
-        .map_err(UniError::from)?;
+        .map_err(AppError::from)?;
     UniResponse::ok_none().into()
 }
 
@@ -143,7 +143,7 @@ pub async fn finish_awd_event(
     let event_id = path.into_inner();
     event_service::finish_event(ctx.db.get_ref(), event_id)
         .await
-        .map_err(UniError::from)?;
+        .map_err(AppError::from)?;
     UniResponse::ok_none().into()
 }
 
@@ -163,7 +163,7 @@ pub async fn ban_team(
     // Find active round for effective_round_id
     let active_round = round_repo::find_active_round(ctx.db.get_ref(), event_id)
         .await
-        .map_err(|e| UniError::DatabaseError(e.to_string()))?;
+        .map_err(|e| AppError::Database(e.to_string()))?;
 
     let ban = ban_repo::create_ban(
         ctx.db.get_ref(),
@@ -174,7 +174,7 @@ pub async fn ban_team(
         Some(admin_id),
     )
     .await
-    .map_err(|e| UniError::DatabaseError(e.to_string()))?;
+    .map_err(|e| AppError::Database(e.to_string()))?;
 
     UniResponse::ok(ban.id.into()).into()
 }
@@ -191,24 +191,24 @@ pub async fn unban_team(
 
     let ban = ban_repo::find_active_ban(ctx.db.get_ref(), event_id, team_id)
         .await
-        .map_err(|e| UniError::DatabaseError(e.to_string()))?
-        .ok_or_else(|| UniError::NotFound("No active ban found".into()))?;
+        .map_err(|e| AppError::Database(e.to_string()))?
+        .ok_or_else(|| AppError::NotFound("No active ban found".into()))?;
 
     // Find next round for effective unban
     let latest = round_repo::find_latest_round(ctx.db.get_ref(), event_id)
         .await
-        .map_err(|e| UniError::DatabaseError(e.to_string()))?;
+        .map_err(|e| AppError::Database(e.to_string()))?;
 
     if let Some(round) = latest {
         ban_repo::request_unban(ctx.db.get_ref(), ban.id, round.id)
             .await
-            .map_err(|e| UniError::DatabaseError(e.to_string()))?;
+            .map_err(|e| AppError::Database(e.to_string()))?;
     }
 
     // For MVP: complete unban immediately
     ban_repo::complete_unban(ctx.db.get_ref(), ban.id, Some(admin_id))
         .await
-        .map_err(|e| UniError::DatabaseError(e.to_string()))?;
+        .map_err(|e| AppError::Database(e.to_string()))?;
 
     UniResponse::ok_none().into()
 }
@@ -235,7 +235,7 @@ pub async fn adjust_score(
         admin_id,
     )
     .await
-    .map_err(UniError::from)?;
+    .map_err(AppError::from)?;
 
     UniResponse::ok_none().into()
 }
@@ -261,7 +261,7 @@ pub async fn deploy_awd_event(
         event_id,
     )
     .await
-    .map_err(UniError::from)?;
+    .map_err(AppError::from)?;
     UniResponse::ok_none().into()
 }
 
@@ -279,7 +279,7 @@ pub async fn get_event_scores(
         .filter(event_teams::Column::EventId.eq(event_id))
         .all(ctx.db.get_ref())
         .await
-        .map_err(|e| UniError::DatabaseError(e.to_string()))?;
+        .map_err(|e| AppError::Database(e.to_string()))?;
 
     let team_info: Vec<(uuid::Uuid, String)> = teams.into_iter().map(|t| (t.id, t.name)).collect();
 
@@ -289,7 +289,7 @@ pub async fn get_event_scores(
         &team_info,
     )
     .await
-    .map_err(UniError::from)?;
+    .map_err(AppError::from)?;
 
     UniResponse::ok(scores.into()).into()
 }
@@ -310,7 +310,7 @@ pub async fn run_precheck(
         "manual",
     )
     .await
-    .map_err(UniError::from)?;
+    .map_err(AppError::from)?;
     UniResponse::ok(run_id.into()).into()
 }
 
@@ -337,7 +337,7 @@ pub async fn admin_reset_gamebox(
         },
     )
     .await
-    .map_err(UniError::from)?;
+    .map_err(AppError::from)?;
     UniResponse::ok_none().into()
 }
 
@@ -356,7 +356,7 @@ pub async fn get_prechecks(
         .order_by_desc(crate::entity::awd_precheck_runs::Column::StartedAt)
         .all(ctx.db.get_ref())
         .await
-        .map_err(|e| UniError::DatabaseError(e.to_string()))?;
+        .map_err(|e| AppError::Database(e.to_string()))?;
 
     let dtos: Vec<PrecheckRunDto> = runs
         .into_iter()
@@ -388,7 +388,7 @@ pub async fn get_judge_batches(
         .order_by_desc(crate::entity::awd_judge_batches::Column::CreatedAt)
         .all(ctx.db.get_ref())
         .await
-        .map_err(|e| UniError::DatabaseError(e.to_string()))?;
+        .map_err(|e| AppError::Database(e.to_string()))?;
 
     let dtos: Vec<JudgeBatchDto> = batches
         .into_iter()
@@ -423,7 +423,7 @@ pub async fn archive_event(
         event_id,
     )
     .await
-    .map_err(UniError::from)?;
+    .map_err(AppError::from)?;
     UniResponse::ok_none().into()
 }
 
@@ -441,7 +441,7 @@ pub async fn rotate_tokens(
 
     // Initialize crypto
     let crypto =
-        AwdCrypto::from_env_secret().map_err(|e| UniError::InternalError(e.to_string()))?;
+        AwdCrypto::from_env_secret().map_err(|e| AppError::Internal(e.to_string()))?;
 
     // Generate new tokens
     let fs_token = AwdCrypto::generate_token();
@@ -451,12 +451,12 @@ pub async fn rotate_tokens(
     let fs_aad = AwdCrypto::build_aad(event_id, "internal_token");
     let fs_blob = crypto
         .encrypt(&fs_token, &fs_aad, 1)
-        .map_err(|e| UniError::InternalError(e.to_string()))?;
+        .map_err(|e| AppError::Internal(e.to_string()))?;
 
     let js_aad = AwdCrypto::build_aad(event_id, "internal_token");
     let js_blob = crypto
         .encrypt(&js_token, &js_aad, 1)
-        .map_err(|e| UniError::InternalError(e.to_string()))?;
+        .map_err(|e| AppError::Internal(e.to_string()))?;
 
     // Update the event with new encrypted tokens
     let mut active: awd_events::ActiveModel = awd_events::ActiveModel {
@@ -471,7 +471,7 @@ pub async fn rotate_tokens(
     active
         .update(ctx.db.get_ref())
         .await
-        .map_err(|e| UniError::DatabaseError(e.to_string()))?;
+        .map_err(|e| AppError::Database(e.to_string()))?;
 
     // Create rotation audit record
     let rotation = crate::entity::awd_internal_token_rotations::ActiveModel {
@@ -483,7 +483,7 @@ pub async fn rotate_tokens(
     rotation
         .insert(ctx.db.get_ref())
         .await
-        .map_err(|e| UniError::DatabaseError(e.to_string()))?;
+        .map_err(|e| AppError::Database(e.to_string()))?;
     UniResponse::ok_none().into()
 }
 
@@ -498,18 +498,18 @@ pub async fn update_network(
     let event_id = path.into_inner();
     let awd_event = event_repo::find_by_event_id(ctx.db.get_ref(), event_id)
         .await
-        .map_err(|e| UniError::DatabaseError(e.to_string()))?
-        .ok_or_else(|| UniError::NotFound("AWD event not found".into()))?;
+        .map_err(|e| AppError::Database(e.to_string()))?
+        .ok_or_else(|| AppError::NotFound("AWD event not found".into()))?;
 
     if !awd_event.status.is_configurable() {
-        return Err(UniError::BadRequest(
+        return Err(AppError::BadRequest(
             "Cannot update network in current status".into(),
         ));
     }
 
     // Check if network is locked (deployed or later)
     if awd_event.docker_network_id.is_some() {
-        return Err(UniError::BadRequest(
+        return Err(AppError::BadRequest(
             "Network is locked after first deployment".into(),
         ));
     }
@@ -547,7 +547,7 @@ pub async fn update_network(
     active
         .update(ctx.db.get_ref())
         .await
-        .map_err(|e| UniError::DatabaseError(e.to_string()))?;
+        .map_err(|e| AppError::Database(e.to_string()))?;
 
     UniResponse::ok_none().into()
 }

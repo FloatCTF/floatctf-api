@@ -75,7 +75,7 @@ pub async fn get_challenge(
         .await?
     {
         Some(model) => UniResponse::ok(Some(model.into())).into(),
-        None => UniError::NotFound(format!(" {} not exist", challenge_id)).into(),
+        None => AppError::NotFound(format!(" {} not exist", challenge_id)).into(),
     }
 }
 

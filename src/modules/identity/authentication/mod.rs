@@ -28,7 +28,7 @@ pub async fn user_login(ctx: ReqCtx, ulr: Json<UserLoginRequest>) -> UniResult<S
         Some(user) => {
             let verified = {
                 let parsed_hash = PasswordHash::new(&user.password).map_err(|e| {
-                    UniError::InternalError(format!("Failed to new the PasswordHash: {e}"))
+                    AppError::Internal(format!("Failed to new the PasswordHash: {e}"))
                 })?;
                 Argon2::default()
                     .verify_password(ulr.password.as_bytes(), &parsed_hash)
@@ -49,7 +49,7 @@ pub async fn user_login(ctx: ReqCtx, ulr: Json<UserLoginRequest>) -> UniResult<S
                     )
                     .await;
                 let jwt = gen_jwt_token(user.id, Role::User, None)
-                    .map_err(|e| UniError::CustomError(e.to_string()))?;
+                    .map_err(|e| AppError::BadRequest(e.to_string()))?;
 
                 UniResponse::ok(jwt.into()).into()
             } else {
@@ -65,10 +65,10 @@ pub async fn user_login(ctx: ReqCtx, ulr: Json<UserLoginRequest>) -> UniResult<S
                         Some(&ctx.req),
                     )
                     .await;
-                UniError::AuthError.into()
+                AppError::Unauthorized.into()
             }
         }
-        None => UniError::AuthError.into(),
+        None => AppError::Unauthorized.into(),
     }
 }
 
@@ -91,7 +91,7 @@ pub async fn create_user(ctx: ReqCtx, cur: Json<CreateUserRequest>) -> UniResult
 
         let password_hash = argon2
             .hash_password(cur.password.as_bytes(), &salt)
-            .map_err(|e| UniError::CustomError(format!("{}", e.to_string())))?
+            .map_err(|e| AppError::BadRequest(format!("{}", e.to_string())))?
             .to_string();
 
         password_hash
@@ -138,7 +138,7 @@ pub async fn send_reset_email(ctx: ReqCtx, rpr: Json<ResetPasswordRequest>) -> U
     let rpr = rpr.into_inner();
 
     if rpr.email.is_none() && rpr.username.is_none() {
-        return UniError::CustomError("Email or username is required".to_string()).into();
+        return AppError::BadRequest("Email or username is required".to_string()).into();
     }
     let email = none_if_empty(rpr.email);
     let username = none_if_empty(rpr.username);
@@ -156,17 +156,17 @@ pub async fn send_reset_email(ctx: ReqCtx, rpr: Json<ResetPasswordRequest>) -> U
                 .one(ctx.db.get_ref())
                 .await?
         }
-        _ => return UniError::CustomError("Email or username required".into()).into(),
+        _ => return AppError::BadRequest("Email or username required".into()).into(),
     };
 
-    let user = user.ok_or_else(|| UniError::CustomError("User not found".to_string()))?;
+    let user = user.ok_or_else(|| AppError::BadRequest("User not found".to_string()))?;
 
     let main_url = get_setting(ctx.db.get_ref(), "MAIN_URL")
         .await
-        .map_err(|e| UniError::CustomError(format!("Failed to get MAIN_URL: {}", e)))?;
+        .map_err(|e| AppError::BadRequest(format!("Failed to get MAIN_URL: {}", e)))?;
 
     let token = gen_jwt_token(user.id, Role::ResetAccount, Some(10))
-        .map_err(|e| UniError::CustomError(e.to_string()))?;
+        .map_err(|e| AppError::BadRequest(e.to_string()))?;
 
     let reset_link = format!("{}/reset_password?token={}", main_url, token);
     let to = user.email;
@@ -182,7 +182,7 @@ pub async fn send_reset_email(ctx: ReqCtx, rpr: Json<ResetPasswordRequest>) -> U
     );
     send_email(&ctx.db, &[&to], None, "重置密码", &html_body)
         .await
-        .map_err(|e| UniError::CustomError(format!("Failed to send email: {}", e)))?;
+        .map_err(|e| AppError::BadRequest(format!("Failed to send email: {}", e)))?;
 
     ctx.log
         .add_log(
@@ -220,20 +220,20 @@ pub async fn reset_password(
 ) -> UniResult<()> {
     let rpo = rpo.into_inner();
     if rpo.password != rpo.confirmed_password {
-        return UniError::CustomError("Passwords do not match".to_string()).into();
+        return AppError::BadRequest("Passwords do not match".to_string()).into();
     }
 
     let token = token.token.clone();
-    let claim = validate_jwt(token).map_err(|e| UniError::CustomError(e.to_string()))?;
+    let claim = validate_jwt(token).map_err(|e| AppError::BadRequest(e.to_string()))?;
     if claim.role != Role::ResetAccount {
-        return UniError::CustomError("Invalid token".to_string()).into();
+        return AppError::BadRequest("Invalid token".to_string()).into();
     }
 
     let user_id = claim.sub;
     let user = Users::find_by_id(user_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or_else(|| UniError::CustomError("User not found".to_string()))?;
+        .ok_or_else(|| AppError::BadRequest("User not found".to_string()))?;
 
     let user_id = user.id;
     let username = user.username.clone();
@@ -244,7 +244,7 @@ pub async fn reset_password(
 
         let password_hash = argon2
             .hash_password(rpo.password.as_bytes(), &salt)
-            .map_err(|e| UniError::CustomError(format!("{}", e.to_string())))?
+            .map_err(|e| AppError::BadRequest(format!("{}", e.to_string())))?
             .to_string();
 
         password_hash

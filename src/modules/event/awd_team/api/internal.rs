@@ -8,7 +8,7 @@ use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 use uuid::Uuid;
 
 use crate::{
-    api::{UniError, UniResponse, UniResult, prelude::*},
+    api::{AppError, UniResponse, UniResult, prelude::*},
     entity::sea_orm_active_enums::{JudgeTaskStatus, ScoreEventType},
     modules::event::awd_team::{
         AwdError,
@@ -36,20 +36,20 @@ pub async fn issue_flag(
     // Verify the caller is a FlagServer for this event
     let event_id = match auth.principal {
         AwdInternalPrincipal::FlagServer { event_id } => event_id,
-        _ => return Err(UniError::NotEnoughPermission),
+        _ => return Err(AppError::Forbidden("Not enough permission".into())),
     };
 
     let _path_event_id = path.into_inner();
 
     let awd_event = event_repo::find_by_event_id(ctx.db.get_ref(), event_id)
         .await
-        .map_err(|e| UniError::DatabaseError(e.to_string()))?
-        .ok_or_else(|| UniError::NotFound("AWD event not found".into()))?;
+        .map_err(|e| AppError::Database(e.to_string()))?
+        .ok_or_else(|| AppError::NotFound("AWD event not found".into()))?;
 
     // Decrypt event-bound secret (AAD = event_id:event_secret) for deterministic flags.
     use crate::modules::event::awd_team::crypto::AwdCrypto;
     let crypto =
-        AwdCrypto::from_env_secret().map_err(|e| UniError::InternalError(e.to_string()))?;
+        AwdCrypto::from_env_secret().map_err(|e| AppError::Internal(e.to_string()))?;
     let secret = crypto
         .decrypt_event_secret(
             event_id,
@@ -57,7 +57,7 @@ pub async fn issue_flag(
             &awd_event.event_secret_nonce,
             awd_event.key_version,
         )
-        .map_err(|e| UniError::InternalError(format!("event_secret decrypt failed: {e}")))?;
+        .map_err(|e| AppError::Internal(format!("event_secret decrypt failed: {e}")))?;
 
     let flag_prefix = "flag";
 
@@ -74,9 +74,9 @@ pub async fn issue_flag(
     )
     .await
     .map_err(|e: AwdError| match e {
-        AwdError::Forbidden(_) => UniError::NotEnoughPermission,
-        AwdError::NotFound(_) => UniError::NotFound(e.to_string()),
-        _ => UniError::InternalError(e.to_string()),
+        AwdError::Forbidden(_) => AppError::Forbidden("Not enough permission".into()),
+        AwdError::NotFound(_) => AppError::NotFound(e.to_string()),
+        _ => AppError::Internal(e.to_string()),
     })?;
 
     UniResponse::ok(FlagIssueResponse { flag: result.flag }.into()).into()
@@ -95,7 +95,7 @@ pub async fn judge_callback(
     // Verify the caller is a JudgeServer for this event
     let event_id = match auth.principal {
         AwdInternalPrincipal::JudgeServer { event_id } => event_id,
-        _ => return Err(UniError::NotEnoughPermission),
+        _ => return Err(AppError::Forbidden("Not enough permission".into())),
     };
 
     let _path_event_id = path.into_inner();
@@ -104,12 +104,12 @@ pub async fn judge_callback(
     // Find the judge task
     let task = judge_repo::find_task_by_id(ctx.db.get_ref(), cb.task_id)
         .await
-        .map_err(|e| UniError::DatabaseError(e.to_string()))?
-        .ok_or_else(|| UniError::NotFound("Judge task not found".into()))?;
+        .map_err(|e| AppError::Database(e.to_string()))?
+        .ok_or_else(|| AppError::NotFound("Judge task not found".into()))?;
 
     // Verify the task belongs to this event
     if task.event_id != event_id {
-        return Err(UniError::NotEnoughPermission);
+        return Err(AppError::Forbidden("Not enough permission".into()));
     }
 
     // Don't overwrite terminal states
@@ -140,7 +140,7 @@ pub async fn judge_callback(
         cb.duration_ms,
     )
     .await
-    .map_err(|e| UniError::DatabaseError(e.to_string()))?;
+    .map_err(|e| AppError::Database(e.to_string()))?;
 
     // If up/down, record score
     if is_up || is_down {
@@ -149,8 +149,8 @@ pub async fn judge_callback(
         let template = awd_gamebox_templates::Entity::find_by_id(task.template_id)
             .one(ctx.db.get_ref())
             .await
-            .map_err(|e| UniError::DatabaseError(e.to_string()))?
-            .ok_or_else(|| UniError::NotFound("Template not found".into()))?;
+            .map_err(|e| AppError::Database(e.to_string()))?
+            .ok_or_else(|| AppError::NotFound("Template not found".into()))?;
 
         let score_type = if is_up {
             ScoreEventType::JudgeFix

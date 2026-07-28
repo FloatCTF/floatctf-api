@@ -34,7 +34,7 @@ pub async fn add_user(
     let event = events::Entity::find_by_id(event_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", event_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", event_id)))?;
 
     let mut added_count = 0;
 
@@ -45,7 +45,7 @@ pub async fn add_user(
             let u = users::Entity::find_by_id(user_id)
                 .one(ctx.db.get_ref())
                 .await?
-                .ok_or(UniError::NotFound(format!(" {} not exist", user_id)))?;
+                .ok_or(AppError::NotFound(format!(" {} not exist", user_id)))?;
 
             let new_event_user = event_users::ActiveModel {
                 event_id: Set(event.id),
@@ -80,7 +80,7 @@ pub async fn add_user(
         let u = users::Entity::find_by_id(user_id)
             .one(ctx.db.get_ref())
             .await?
-            .ok_or(UniError::NotFound(format!(" {} not exist", user_id)))?;
+            .ok_or(AppError::NotFound(format!(" {} not exist", user_id)))?;
 
         let new_event_user = event_users::ActiveModel {
             event_id: Set(event.id),
@@ -106,7 +106,7 @@ pub async fn add_user(
         return UniResponse::ok_none().into();
     }
 
-    UniError::CustomError("user_id or user_id_list is required".to_string()).into()
+    AppError::BadRequest("user_id or user_id_list is required".to_string()).into()
 }
 
 /// DELETE /api/admin/events/{event_id}/users
@@ -124,7 +124,7 @@ pub async fn remove_user(
     let event = events::Entity::find_by_id(event_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", event_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", event_id)))?;
 
     let deleted_count = event_users::Entity::delete_many()
         .filter(event_users::Column::EventId.eq(event.id))
@@ -169,7 +169,7 @@ pub async fn get_users(
     let event = events::Entity::find_by_id(event_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", event_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", event_id)))?;
 
     // 跨表过滤：username / nickname 属于 users 表
     let cross_ids = resolve_cross_filters::<users::Entity>(
@@ -236,7 +236,7 @@ pub async fn get_users(
         let user = users::Entity::find_by_id(eu.user_id)
             .one(ctx.db.get_ref())
             .await?
-            .ok_or(UniError::NotFound(format!(" {} not exist", eu.user_id)))?;
+            .ok_or(AppError::NotFound(format!(" {} not exist", eu.user_id)))?;
         result.push(EventUserResult {
             user,
             event_user: eu,
@@ -262,17 +262,17 @@ pub async fn banned_user(
     let event = events::Entity::find_by_id(event_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", event_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", event_id)))?;
 
     let u = users::Entity::find_by_id(user_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", user_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", user_id)))?;
 
     let event_user = event_users::Entity::find_by_id((event.id, u.id))
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(
+        .ok_or(AppError::NotFound(format!(
             " {} not exist in {}",
             user_id, event_id
         )))?;
@@ -310,17 +310,17 @@ pub async fn unbanned_user(
     let event = events::Entity::find_by_id(event_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", event_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", event_id)))?;
 
     let u = users::Entity::find_by_id(user_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", user_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", user_id)))?;
 
     let event_user = event_users::Entity::find_by_id((event.id, u.id))
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(
+        .ok_or(AppError::NotFound(format!(
             " {} not exist in {}",
             user_id, event_id
         )))?;

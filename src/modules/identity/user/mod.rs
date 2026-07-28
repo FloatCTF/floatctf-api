@@ -58,7 +58,7 @@ pub async fn patch_me(user: UserJwtGuard, ctx: ReqCtx, pmr: Json<PatchMeRequest>
 
             let password_hash = argon2
                 .hash_password(p.as_bytes(), &salt)
-                .map_err(|e| UniError::CustomError(format!("{}", e.to_string())))?
+                .map_err(|e| AppError::BadRequest(format!("{}", e.to_string())))?
                 .to_string();
 
             password_hash
@@ -111,7 +111,7 @@ pub async fn admin_create_user(
 
         let password_hash = argon2
             .hash_password(cur.password.as_bytes(), &salt)
-            .map_err(|e| UniError::CustomError(format!("{}", e.to_string())))?
+            .map_err(|e| AppError::BadRequest(format!("{}", e.to_string())))?
             .to_string();
 
         password_hash
@@ -165,7 +165,7 @@ pub async fn admin_patch_user(
     let user = users::Entity::find_by_id(user_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", user_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", user_id)))?;
 
     let mut m_user = user.into_active_model();
 
@@ -180,7 +180,7 @@ pub async fn admin_patch_user(
 
             let password_hash = argon2
                 .hash_password(p.as_bytes(), &salt)
-                .map_err(|e| UniError::CustomError(format!("{}", e.to_string())))?
+                .map_err(|e| AppError::BadRequest(format!("{}", e.to_string())))?
                 .to_string();
 
             password_hash
@@ -273,7 +273,7 @@ pub async fn admin_get_user(
     let model = users::Entity::find_by_id(user_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", user_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", user_id)))?;
 
     UniResponse::ok(Some(model.into())).into()
 }

@@ -75,7 +75,7 @@ pub async fn get_discussion(
     let discussion = discussions::Entity::find_by_id(discussion_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(
+        .ok_or(AppError::NotFound(format!(
             "Discussion {} not exist",
             discussion_id
         )))?;

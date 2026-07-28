@@ -5,7 +5,7 @@ use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 use uuid::Uuid;
 
 use crate::{
-    api::{UniError, UniResponse, UniResult, extractor::auth::UserJwtGuard, prelude::*},
+    api::{AppError, UniResponse, UniResult, extractor::auth::UserJwtGuard, prelude::*},
     modules::event::awd_team::{
         repo::{gamebox_repo, round_repo},
         service::{flag_service, gamebox_service, score_service, submission_service},
@@ -30,13 +30,13 @@ pub async fn get_my_gameboxes(
     // Find user's team for this event (using centralized repository)
     let membership = repo::find_user_team_membership(ctx.db.get_ref(), event_id, user.id)
         .await
-        .map_err(|e| UniError::DatabaseError(e.to_string()))?
-        .ok_or_else(|| UniError::NotFound("You are not in a team for this event".into()))?;
+        .map_err(|e| AppError::Database(e.to_string()))?
+        .ok_or_else(|| AppError::NotFound("You are not in a team for this event".into()))?;
 
     let instances =
         gamebox_repo::find_instances_by_team(ctx.db.get_ref(), event_id, membership.team_id)
             .await
-            .map_err(|e| UniError::DatabaseError(e.to_string()))?;
+            .map_err(|e| AppError::Database(e.to_string()))?;
 
     let response: Vec<GameBoxResponse> = instances
         .into_iter()
@@ -67,8 +67,8 @@ pub async fn reset_my_gamebox(
     // Find user's team for this event (using centralized repository)
     let membership = repo::find_user_team_membership(ctx.db.get_ref(), event_id, user.id)
         .await
-        .map_err(|e| UniError::DatabaseError(e.to_string()))?
-        .ok_or_else(|| UniError::NotFound("You are not in a team for this event".into()))?;
+        .map_err(|e| AppError::Database(e.to_string()))?
+        .ok_or_else(|| AppError::NotFound("You are not in a team for this event".into()))?;
 
     gamebox_service::reset_gamebox(
         ctx.db.get_ref(),
@@ -79,7 +79,7 @@ pub async fn reset_my_gamebox(
         false, // player reset may cost a free reset or penalty
     )
     .await
-    .map_err(UniError::from)?;
+    .map_err(AppError::from)?;
 
     UniResponse::ok_none().into()
 }
@@ -98,8 +98,8 @@ pub async fn submit_flag(
     // Find user's team for this event (using centralized repository)
     let membership = repo::find_user_team_membership(ctx.db.get_ref(), event_id, user.id)
         .await
-        .map_err(|e| UniError::DatabaseError(e.to_string()))?
-        .ok_or_else(|| UniError::NotFound("You are not in a team for this event".into()))?;
+        .map_err(|e| AppError::Database(e.to_string()))?
+        .ok_or_else(|| AppError::NotFound("You are not in a team for this event".into()))?;
 
     let attacker_team_id = membership.team_id;
 
@@ -112,18 +112,18 @@ pub async fn submit_flag(
         user.id,
     )
     .await
-    .map_err(UniError::from)?;
+    .map_err(AppError::from)?;
 
     // Get active round
     let round = round_repo::find_active_round(ctx.db.get_ref(), event_id)
         .await
-        .map_err(|e| UniError::DatabaseError(e.to_string()))?
-        .ok_or_else(|| UniError::NotFound("No active round".into()))?;
+        .map_err(|e| AppError::Database(e.to_string()))?
+        .ok_or_else(|| AppError::NotFound("No active round".into()))?;
 
     // Get template from instance for scoring config
     let instance = gamebox_repo::find_instance_by_id(ctx.db.get_ref(), gamebox_instance_id)
         .await
-        .map_err(|e| UniError::DatabaseError(e.to_string()))?
+        .map_err(|e| AppError::Database(e.to_string()))?
         .unwrap();
 
     // Get template for scoring values
@@ -131,8 +131,8 @@ pub async fn submit_flag(
     let template = awd_gamebox_templates::Entity::find_by_id(instance.template_id)
         .one(ctx.db.get_ref())
         .await
-        .map_err(|e| UniError::DatabaseError(e.to_string()))?
-        .ok_or_else(|| UniError::NotFound("Template not found".into()))?;
+        .map_err(|e| AppError::Database(e.to_string()))?
+        .ok_or_else(|| AppError::NotFound("Template not found".into()))?;
 
     // Process the submission
     let result = submission_service::process_submission(
@@ -150,7 +150,7 @@ pub async fn submit_flag(
         template.id,
     )
     .await
-    .map_err(UniError::from)?;
+    .map_err(AppError::from)?;
 
     UniResponse::ok(
         SubmissionResponse {
@@ -179,13 +179,13 @@ pub async fn get_scores(
         .filter(event_teams::Column::EventId.eq(event_id))
         .all(ctx.db.get_ref())
         .await
-        .map_err(|e| UniError::DatabaseError(e.to_string()))?;
+        .map_err(|e| AppError::Database(e.to_string()))?;
 
     let team_info: Vec<(Uuid, String)> = teams.into_iter().map(|t| (t.id, t.name)).collect();
 
     let scores = score_service::get_scoreboard(ctx.db.get_ref(), event_id, &team_info)
         .await
-        .map_err(UniError::from)?;
+        .map_err(AppError::from)?;
 
     UniResponse::ok(scores.into()).into()
 }
@@ -210,8 +210,8 @@ pub async fn get_wireguard_config(
         .filter(event_team_members::Column::UserId.eq(user.id))
         .one(ctx.db.get_ref())
         .await
-        .map_err(|e| UniError::DatabaseError(e.to_string()))?
-        .ok_or_else(|| UniError::NotFound("Not in a team".into()))?;
+        .map_err(|e| AppError::Database(e.to_string()))?
+        .ok_or_else(|| AppError::NotFound("Not in a team".into()))?;
 
     let (peer, peer_privkey) =
         crate::modules::event::awd_team::service::wireguard_service::ensure_peer_for_user(
@@ -223,18 +223,18 @@ pub async fn get_wireguard_config(
             membership.team_id,
         )
         .await
-        .map_err(UniError::from)?;
+        .map_err(AppError::from)?;
 
     let awd_event = awd_events::Entity::find()
         .filter(awd_events::Column::EventId.eq(event_id))
         .one(ctx.db.get_ref())
         .await
-        .map_err(|e| UniError::DatabaseError(e.to_string()))?
-        .ok_or_else(|| UniError::NotFound("AWD event not found".into()))?;
+        .map_err(|e| AppError::Database(e.to_string()))?
+        .ok_or_else(|| AppError::NotFound("AWD event not found".into()))?;
 
     let server_pubkey = awd_event
         .wg_server_public_key
-        .ok_or_else(|| UniError::InternalError("Server public key not configured".into()))?;
+        .ok_or_else(|| AppError::Internal("Server public key not configured".into()))?;
 
     use crate::entity::awd_team_networks;
     let team_net = awd_team_networks::Entity::find()
@@ -242,8 +242,8 @@ pub async fn get_wireguard_config(
         .filter(awd_team_networks::Column::TeamId.eq(membership.team_id))
         .one(ctx.db.get_ref())
         .await
-        .map_err(|e| UniError::DatabaseError(e.to_string()))?
-        .ok_or_else(|| UniError::NotFound("Team network not configured".into()))?;
+        .map_err(|e| AppError::Database(e.to_string()))?
+        .ok_or_else(|| AppError::NotFound("Team network not configured".into()))?;
 
     let endpoint_host = crate::infrastructure::settings::get_setting(ctx.db.get_ref(), "NODE_IP")
         .await

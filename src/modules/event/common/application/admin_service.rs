@@ -17,7 +17,7 @@ use uuid::Uuid;
 use zip::write::FileOptions;
 
 use crate::{
-    api::{FilterMapping, UniError, prelude::*},
+    api::{FilterMapping, AppError, prelude::*},
     entity::{
         challenges, event_challenge_solves, event_challenges, event_team_members, event_teams,
         event_users, event_writeup, events,
@@ -134,7 +134,7 @@ pub struct ReportUser {
 pub async fn create_event(
     db: &DatabaseConnection,
     req: CreateEventRequest,
-) -> Result<events::Model, UniError> {
+) -> Result<events::Model, AppError> {
     let new_event = events::ActiveModel {
         r#type: Set(req.r#type),
         title: Set(req.title),
@@ -154,11 +154,11 @@ pub async fn patch_event(
     db: &DatabaseConnection,
     event_id: Uuid,
     req: PatchEventRequest,
-) -> Result<events::Model, UniError> {
+) -> Result<events::Model, AppError> {
     let event = events::Entity::find_by_id(event_id)
         .one(db)
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", event_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", event_id)))?;
     let mut m_event = event.into_active_model();
 
     if let Some(t) = req.r#type {
@@ -192,14 +192,14 @@ pub async fn patch_event(
     Ok(m_event.update(db).await?)
 }
 
-pub async fn get_event(db: &DatabaseConnection, event_id: Uuid) -> Result<events::Model, UniError> {
+pub async fn get_event(db: &DatabaseConnection, event_id: Uuid) -> Result<events::Model, AppError> {
     events::Entity::find_by_id(event_id)
         .one(db)
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", event_id)))
+        .ok_or(AppError::NotFound(format!(" {} not exist", event_id)))
 }
 
-pub async fn delete_events(db: &DatabaseConnection, id_list: Vec<Uuid>) -> Result<u64, UniError> {
+pub async fn delete_events(db: &DatabaseConnection, id_list: Vec<Uuid>) -> Result<u64, AppError> {
     let deleted = events::Entity::delete_many()
         .filter(events::Column::Id.is_in(id_list))
         .exec(db)
@@ -248,11 +248,11 @@ pub fn admin_event_filter_mappings() -> [FilterMapping; 5] {
 
 // ── Dashboard data ────────────────────────────────────────────────────────
 
-pub async fn get_data_present(db: WebDb, event_id: Uuid) -> Result<DataPresent, UniError> {
+pub async fn get_data_present(db: WebDb, event_id: Uuid) -> Result<DataPresent, AppError> {
     let event = events::Entity::find_by_id(event_id)
         .one(db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", event_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", event_id)))?;
 
     let user_count = event_users::Entity::find()
         .filter(event_users::Column::EventId.eq(event_id))
@@ -320,7 +320,7 @@ pub async fn get_data_present(db: WebDb, event_id: Uuid) -> Result<DataPresent, 
             calculate_next_dynamic_score(db.get_ref(), event_challenge.points, solved_count)
                 .await
                 .map_err(|e| {
-                    UniError::CustomError(format!("calculate_next_dynamic_score error: {}", e))
+                    AppError::BadRequest(format!("calculate_next_dynamic_score error: {}", e))
                 })?;
 
         data_event_challenges.push(DataEventChallenge {
@@ -335,11 +335,11 @@ pub async fn get_data_present(db: WebDb, event_id: Uuid) -> Result<DataPresent, 
 
     let scoreboard = get_scoreboard(db.clone(), event_id)
         .await
-        .map_err(|e| UniError::CustomError(format!("{}", e)))?;
+        .map_err(|e| AppError::BadRequest(format!("{}", e)))?;
 
     let trend_items = get_trend(db, event_id)
         .await
-        .map_err(|e| UniError::CustomError(format!("{}", e)))?;
+        .map_err(|e| AppError::BadRequest(format!("{}", e)))?;
 
     let scoreboard_top10 = scoreboard.into_iter().take(10).collect::<Vec<_>>();
 
@@ -485,11 +485,11 @@ pub async fn export_writeup_report(
     db: &WebDb,
     rustfs: &WebRustfs,
     event_id: Uuid,
-) -> Result<(events::Model, String), UniError> {
+) -> Result<(events::Model, String), AppError> {
     let event = events::Entity::find_by_id(event_id)
         .one(db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!("Event {} not exist", event_id)))?;
+        .ok_or(AppError::NotFound(format!("Event {} not exist", event_id)))?;
 
     let event_writeups = event_writeup::Entity::find()
         .filter(event_writeup::Column::EventId.eq(event_id))
@@ -509,26 +509,26 @@ pub async fn export_writeup_report(
                 .send()
                 .await
                 .map_err(|e| {
-                    UniError::CustomError(format!("Failed to get writeup from S3: {}", e))
+                    AppError::BadRequest(format!("Failed to get writeup from S3: {}", e))
                 })?;
 
             let body = obj
                 .body
                 .collect()
                 .await
-                .map_err(|e| UniError::CustomError(format!("Failed to read S3 body: {}", e)))?;
+                .map_err(|e| AppError::BadRequest(format!("Failed to read S3 body: {}", e)))?;
             let file_bytes: Vec<u8> = body.to_vec();
 
             zip.start_file(&s3_key, FileOptions::<()>::default())
-                .map_err(|e| UniError::CustomError(e.to_string()))?;
+                .map_err(|e| AppError::BadRequest(e.to_string()))?;
             zip.write_all(&file_bytes)
-                .map_err(|e| UniError::CustomError(e.to_string()))?;
+                .map_err(|e| AppError::BadRequest(e.to_string()))?;
         }
 
         let env = minijinja::Environment::new();
         let tmpl = env
             .template_from_str(REPORT_TEMPLATE)
-            .map_err(|e| UniError::CustomError(format!("Failed to create template: {}", e)))?;
+            .map_err(|e| AppError::BadRequest(format!("Failed to create template: {}", e)))?;
 
         let ctx = match event.r#type {
             EventType::JeopardySingle => {
@@ -599,7 +599,7 @@ pub async fn export_writeup_report(
                                     .filter(event_users::Column::UserId.eq(user.id))
                                     .one(db.get_ref())
                                     .await?
-                                    .ok_or(UniError::NotFound(format!(
+                                    .ok_or(AppError::NotFound(format!(
                                         "EventUser {} not exist",
                                         user.id
                                     )))?;
@@ -637,13 +637,13 @@ pub async fn export_writeup_report(
         };
         let rendered = tmpl
             .render(ctx)
-            .map_err(|e| UniError::CustomError(format!("Failed to render template: {}", e)))?;
+            .map_err(|e| AppError::BadRequest(format!("Failed to render template: {}", e)))?;
         zip.start_file("report.html", FileOptions::<()>::default())
-            .map_err(|e| UniError::CustomError(e.to_string()))?;
+            .map_err(|e| AppError::BadRequest(e.to_string()))?;
         zip.write_all(rendered.as_bytes())
-            .map_err(|e| UniError::CustomError(e.to_string()))?;
+            .map_err(|e| AppError::BadRequest(e.to_string()))?;
         zip.finish()
-            .map_err(|e| UniError::CustomError(e.to_string()))?;
+            .map_err(|e| AppError::BadRequest(e.to_string()))?;
     }
 
     let s3_key = format!(
@@ -661,7 +661,7 @@ pub async fn export_writeup_report(
         .body(body)
         .send()
         .await
-        .map_err(|e| UniError::CustomError(format!("Failed to upload report to S3: {}", e)))?;
+        .map_err(|e| AppError::BadRequest(format!("Failed to upload report to S3: {}", e)))?;
 
     Ok((event, s3_key))
 }

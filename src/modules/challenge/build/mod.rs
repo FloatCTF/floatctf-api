@@ -38,10 +38,10 @@ pub async fn web_import_challenge(
     if let Some(s) = form.toml_str_b64 {
         let toml_str = base64::prelude::BASE64_STANDARD
             .decode(s.0)
-            .map_err(|e| UniError::CustomError(format!("base64 decode error: {}", e)))?;
+            .map_err(|e| AppError::BadRequest(format!("base64 decode error: {}", e)))?;
 
         let toml_str = String::from_utf8(toml_str)
-            .map_err(|e| UniError::CustomError(format!("utf8 decode error: {}", e)))?;
+            .map_err(|e| AppError::BadRequest(format!("utf8 decode error: {}", e)))?;
 
         will_insert_toml_strs.push(toml_str);
     }
@@ -49,7 +49,7 @@ pub async fn web_import_challenge(
     if let Some(challenge_zip) = form.challenge_zip {
         let toml_str = import_challenge_zip(&ctx.db, challenge_zip.file)
             .await
-            .map_err(|e| UniError::CustomError(format!("import challenge zip error: {}", e)))?;
+            .map_err(|e| AppError::BadRequest(format!("import challenge zip error: {}", e)))?;
 
         will_insert_toml_strs.push(toml_str);
     }
@@ -58,7 +58,7 @@ pub async fn web_import_challenge(
         let toml_strs = import_challenge_list_zip(&ctx.db, challenge_list_zip.file)
             .await
             .map_err(|e| {
-                UniError::CustomError(format!("import challenge list zip error: {}", e))
+                AppError::BadRequest(format!("import challenge list zip error: {}", e))
             })?;
 
         will_insert_toml_strs.extend(toml_strs);
@@ -67,7 +67,7 @@ pub async fn web_import_challenge(
     for toml_str in will_insert_toml_strs {
         let challenge = import_challenge(ctx.db.get_ref(), toml_str)
             .await
-            .map_err(|e| UniError::CustomError(format!("import challenge error: {}", e)))?;
+            .map_err(|e| AppError::BadRequest(format!("import challenge error: {}", e)))?;
 
         inserted_challenges.push(challenge);
     }
@@ -141,7 +141,7 @@ pub async fn import_challenge_zip(
 ) -> anyhow::Result<String> {
     let output_root = get_setting(&db, "CHALLENGES_DIR")
         .await
-        .map_err(|e| UniError::CustomError(format!("get setting error: {}", e)))?;
+        .map_err(|e| AppError::BadRequest(format!("get setting error: {}", e)))?;
     let mut archive = zip::ZipArchive::new(challenge_zip)?;
 
     let meta_toml = {
@@ -211,7 +211,7 @@ pub async fn check_challenges(
     // check challenge attachment
     let challenge_dir = get_setting(&ctx.db, "CHALLENGES_DIR")
         .await
-        .map_err(|e| UniError::CustomError(format!("get setting error: {}", e)))?;
+        .map_err(|e| AppError::BadRequest(format!("get setting error: {}", e)))?;
 
     let challenges = {
         if ccr.challenge_id_list.is_some() {
@@ -231,7 +231,7 @@ pub async fn check_challenges(
         });
 
         let cm = ChallengeMeta::from_toml_str(&challenge.toml_str)
-            .map_err(|e| UniError::CustomError(format!("parse challenge meta error: {}", e)))?;
+            .map_err(|e| AppError::BadRequest(format!("parse challenge meta error: {}", e)))?;
 
         let docker_image_ok = match &cm.docker {
             Some(d) => ctx.docker.inspect_image(&d.image_tag).await.is_ok(),
@@ -284,10 +284,10 @@ pub async fn build_challenge(
         let challenge = Challenges::find_by_id(challenge_id)
             .one(ctx.db.get_ref())
             .await?
-            .ok_or(UniError::NotFound(format!(" {} not exist", challenge_id)))?;
+            .ok_or(AppError::NotFound(format!(" {} not exist", challenge_id)))?;
 
         let cm = ChallengeMeta::from_toml_str(&challenge.toml_str)
-            .map_err(|e| UniError::CustomError(format!("parse challenge meta error: {}", e)))?;
+            .map_err(|e| AppError::BadRequest(format!("parse challenge meta error: {}", e)))?;
 
         if cm.docker.is_none() {
             continue;
@@ -295,7 +295,7 @@ pub async fn build_challenge(
 
         let challenges_dir = get_setting(&ctx.db, "CHALLENGES_DIR")
             .await
-            .map_err(|e| UniError::CustomError(format!("get setting error: {}", e)))?;
+            .map_err(|e| AppError::BadRequest(format!("get setting error: {}", e)))?;
 
         let context_path = std::path::Path::new(&challenges_dir)
             .join(&challenge.safe_name)

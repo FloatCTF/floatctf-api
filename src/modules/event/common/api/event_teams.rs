@@ -35,7 +35,7 @@ pub async fn add_team(
     let event = events::Entity::find_by_id(event_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", event_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", event_id)))?;
 
     let new_event_team = event_teams::ActiveModel {
         event_id: Set(event.id),
@@ -134,7 +134,7 @@ pub async fn get_teams(
     let event = events::Entity::find_by_id(event_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", event_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", event_id)))?;
 
     let mappings = [
         FilterMapping {
@@ -195,7 +195,7 @@ pub async fn get_teams(
                     .filter(event_users::Column::UserId.eq(user.id))
                     .one(ctx.db.get_ref())
                     .await?
-                    .ok_or(UniError::NotFound(format!(
+                    .ok_or(AppError::NotFound(format!(
                         "EventUser {} not exist",
                         user.id
                     )))?;
@@ -241,7 +241,7 @@ pub async fn get_team_members(
         .filter(event_teams::Column::EventId.eq(event_id))
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", team_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", team_id)))?;
 
     let stmt = event_team
         .find_related(event_team_members::Entity)
@@ -296,12 +296,12 @@ pub async fn add_user_to_team(
         .filter(event_teams::Column::EventId.eq(event_id))
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", team_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", team_id)))?;
 
     let user_model = users::Entity::find_by_id(user_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", user_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", user_id)))?;
 
     let new_event_user = event_users::ActiveModel {
         event_id: Set(event_team.event_id),
@@ -389,7 +389,7 @@ pub async fn ban_team(
         .filter(event_teams::Column::EventId.eq(event_id))
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", team_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", team_id)))?;
 
     let mut event_team: event_teams::ActiveModel = event_team.into();
     event_team.banned = Set(true);
@@ -426,7 +426,7 @@ pub async fn unbanned_team(
         .filter(event_teams::Column::EventId.eq(event_id))
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", team_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", team_id)))?;
 
     let mut event_team: event_teams::ActiveModel = event_team.into();
     event_team.banned = Set(false);

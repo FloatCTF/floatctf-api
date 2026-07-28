@@ -78,7 +78,7 @@ pub async fn create_comment(
     let discussion = discussions::Entity::find_by_id(discussion_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(
+        .ok_or(AppError::NotFound(format!(
             "Discussion {} not exist",
             discussion_id
         )))?;
@@ -88,12 +88,12 @@ pub async fn create_comment(
         let parent = discussion_comments::Entity::find_by_id(parent_id)
             .one(ctx.db.get_ref())
             .await?
-            .ok_or(UniError::NotFound(format!(
+            .ok_or(AppError::NotFound(format!(
                 "Parent comment {} not exist",
                 parent_id
             )))?;
         if parent.discussion_id != discussion_id {
-            return UniError::BadRequest(
+            return AppError::BadRequest(
                 "Parent comment does not belong to this discussion".to_string(),
             )
             .into();
@@ -147,18 +147,18 @@ pub async fn patch_comment(
     let comment = discussion_comments::Entity::find_by_id(comment_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(
+        .ok_or(AppError::NotFound(format!(
             "Comment {} not exist",
             comment_id
         )))?;
 
     if comment.discussion_id != discussion_id {
-        return UniError::BadRequest("Comment does not belong to this discussion".to_string())
+        return AppError::BadRequest("Comment does not belong to this discussion".to_string())
             .into();
     }
 
     if comment.author_id != user.id {
-        return UniError::NotEnoughPermission.into();
+        return AppError::Forbidden("Not enough permission".into()).into();
     }
 
     let mut m = comment.into_active_model();
@@ -194,18 +194,18 @@ pub async fn delete_comment(
     let comment = discussion_comments::Entity::find_by_id(comment_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(
+        .ok_or(AppError::NotFound(format!(
             "Comment {} not exist",
             comment_id
         )))?;
 
     if comment.discussion_id != discussion_id {
-        return UniError::BadRequest("Comment does not belong to this discussion".to_string())
+        return AppError::BadRequest("Comment does not belong to this discussion".to_string())
             .into();
     }
 
     if comment.author_id != user.id {
-        return UniError::NotEnoughPermission.into();
+        return AppError::Forbidden("Not enough permission".into()).into();
     }
 
     comment.delete(ctx.db.get_ref()).await?;
@@ -214,7 +214,7 @@ pub async fn delete_comment(
     let discussion = discussions::Entity::find_by_id(discussion_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(
+        .ok_or(AppError::NotFound(format!(
             "Discussion {} not exist",
             discussion_id
         )))?;

@@ -81,7 +81,7 @@ pub async fn patch_challenge(
     let challenge = Challenges::find_by_id(challenge_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", challenge_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", challenge_id)))?;
 
     let mut m_challenge = challenge.into_active_model();
 
@@ -188,7 +188,7 @@ pub async fn get_challenge(
     let model = Challenges::find_by_id(*id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", id)))?;
 
     UniResponse::ok(Some(model.into())).into()
 }
@@ -206,18 +206,18 @@ pub async fn delete_challenge(
     let mut deleted_count = 0;
     let challenges_path = get_setting(&ctx.db, "CHALLENGES_DIR")
         .await
-        .map_err(|e| UniError::CustomError(format!("get setting error: {}", e)))?;
+        .map_err(|e| AppError::BadRequest(format!("get setting error: {}", e)))?;
 
     for challenge_id in dir.id_list {
         let challenge = Challenges::find_by_id(challenge_id)
             .one(ctx.db.get_ref())
             .await?
-            .ok_or(UniError::NotFound(format!(" {} not exist", challenge_id)))?;
+            .ok_or(AppError::NotFound(format!(" {} not exist", challenge_id)))?;
 
         let del_challenge_path = std::path::Path::new(&challenges_path).join(&challenge.safe_name);
         if del_challenge_path.exists() {
             std::fs::remove_dir_all(&del_challenge_path)
-                .map_err(|e| UniError::CustomError(format!("delete challenge dir error: {}", e)))?;
+                .map_err(|e| AppError::BadRequest(format!("delete challenge dir error: {}", e)))?;
         }
         let r = challenge.delete(ctx.db.get_ref()).await?;
         deleted_count += r.rows_affected;

@@ -30,7 +30,7 @@ pub async fn get_challenge_writeup(
     match writeup {
         Some(writeup) => UniResponse::ok(Some(writeup.into())).into(),
         None => {
-            UniError::NotFound(format!("Writeup for challenge {} not found", challenge_id)).into()
+            AppError::NotFound(format!("Writeup for challenge {} not found", challenge_id)).into()
         }
     }
 }
@@ -137,7 +137,7 @@ pub async fn get_challenge_writeups(
         let user = users::Entity::find_by_id(writeup.user_id)
             .one(ctx.db.get_ref())
             .await?
-            .ok_or(UniError::NotFound(format!(
+            .ok_or(AppError::NotFound(format!(
                 "User {} not found",
                 writeup.user_id
             )))?;
@@ -146,7 +146,7 @@ pub async fn get_challenge_writeups(
             nickname: user.nickname,
             avatar: user.avatar.clone(),
             email: user.email,
-            challenge: challenge.ok_or(UniError::NotFound(format!(
+            challenge: challenge.ok_or(AppError::NotFound(format!(
                 "Challenge {} not found",
                 writeup.challenge_id
             )))?,
@@ -172,7 +172,7 @@ pub async fn get_writeup(
         .find_also_related(challenges::Entity)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(
+        .ok_or(AppError::NotFound(format!(
             "Writeup {} not found",
             writeup_id
         )))?;
@@ -182,7 +182,7 @@ pub async fn get_writeup(
     let user = users::Entity::find_by_id(writeup.user_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(
+        .ok_or(AppError::NotFound(format!(
             "User {} not found",
             writeup.user_id
         )))?;
@@ -191,7 +191,7 @@ pub async fn get_writeup(
         nickname: user.nickname,
         avatar: user.avatar.clone(),
         email: user.email,
-        challenge: challenge.ok_or(UniError::NotFound(format!(
+        challenge: challenge.ok_or(AppError::NotFound(format!(
             "Challenge {} not found",
             writeup.challenge_id
         )))?,
@@ -249,14 +249,14 @@ pub async fn get_writeups(
         let challenge = challenges::Entity::find_by_id(writeup.challenge_id)
             .one(ctx.db.get_ref())
             .await?
-            .ok_or(UniError::NotFound(format!(
+            .ok_or(AppError::NotFound(format!(
                 "Challenge {} not found",
                 writeup.challenge_id
             )))?;
         let user = users::Entity::find_by_id(writeup.user_id)
             .one(ctx.db.get_ref())
             .await?
-            .ok_or(UniError::NotFound(format!(
+            .ok_or(AppError::NotFound(format!(
                 "User {} not found",
                 writeup.user_id
             )))?;

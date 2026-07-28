@@ -99,7 +99,7 @@ pub async fn get_instance(
         .filter(instances::Column::UserId.eq(user.id))
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", instance_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", instance_id)))?;
 
     model.flag.clear();
 
@@ -128,7 +128,7 @@ pub async fn launch_instance(
         Some(event_id) => events::Entity::find_by_id(event_id)
             .one(ctx.db.get_ref())
             .await?
-            .ok_or(UniError::NotFound("no event".into()))?
+            .ok_or(AppError::NotFound("no event".into()))?
             .into(),
         None => None,
     };
@@ -140,13 +140,13 @@ pub async fn launch_instance(
         .event(event)
         .build()
         .await
-        .map_err(|e| UniError::CustomError(format!("build event context error: {}", e)))?;
+        .map_err(|e| AppError::BadRequest(format!("build event context error: {}", e)))?;
 
     let instance = registry
         .as_ref()
         .launch_instance(&event_ctx, lir.challenge_id)
         .await
-        .map_err(|e| UniError::CustomError(format!("when launch instance:{}", e)))?;
+        .map_err(|e| AppError::BadRequest(format!("when launch instance:{}", e)))?;
 
     ctx.log
         .add_log(
@@ -182,12 +182,12 @@ pub async fn destroy_instance(
         .event(None)
         .build()
         .await
-        .map_err(|e| UniError::CustomError(format!("build event context:{}", e)))?;
+        .map_err(|e| AppError::BadRequest(format!("build event context:{}", e)))?;
     registry
         .as_ref()
         .destroy_instance(&event_ctx, instance_id)
         .await
-        .map_err(|e| UniError::CustomError(format!("destroy_instance:{}", e)))?;
+        .map_err(|e| AppError::BadRequest(format!("destroy_instance:{}", e)))?;
 
     ctx.log
         .add_log(

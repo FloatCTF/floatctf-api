@@ -40,7 +40,7 @@ pub async fn super_admin_login(
         Some(super_admin) => {
             let verified = {
                 let parsed_hash = PasswordHash::new(&super_admin.password).map_err(|e| {
-                    UniError::InternalError(format!("Failed to new the PasswordHash: {e}"))
+                    AppError::Internal(format!("Failed to new the PasswordHash: {e}"))
                 })?;
                 Argon2::default()
                     .verify_password(slr.password.as_bytes(), &parsed_hash)
@@ -61,7 +61,7 @@ pub async fn super_admin_login(
                     )
                     .await;
                 let jwt = gen_jwt_token(super_admin.id, Role::SuperAdmin, None)
-                    .map_err(|e| UniError::CustomError(e.to_string()))?;
+                    .map_err(|e| AppError::BadRequest(e.to_string()))?;
 
                 UniResponse::ok(jwt.into()).into()
             } else {
@@ -77,10 +77,10 @@ pub async fn super_admin_login(
                         Some(&ctx.req),
                     )
                     .await;
-                UniError::AuthError.into()
+                AppError::Unauthorized.into()
             }
         }
-        None => UniError::AuthError.into(),
+        None => AppError::Unauthorized.into(),
     }
 }
 
@@ -109,7 +109,7 @@ pub async fn create_super_admin(
 
         let password_hash = argon2
             .hash_password(csr.password.as_bytes(), &salt)
-            .map_err(|e| UniError::CustomError(format!("{}", e.to_string())))?
+            .map_err(|e| AppError::BadRequest(format!("{}", e.to_string())))?
             .to_string();
 
         password_hash
@@ -162,7 +162,7 @@ pub async fn patch_super_admin(
     let super_admin = super_admin::Entity::find_by_id(super_user_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or_else(|| UniError::NotFound(format!("{} not exist", super_user_id)))?;
+        .ok_or_else(|| AppError::NotFound(format!("{} not exist", super_user_id)))?;
 
     let mut m_super_admin = super_admin.into_active_model();
 
@@ -177,7 +177,7 @@ pub async fn patch_super_admin(
 
             let password_hash = argon2
                 .hash_password(p.as_bytes(), &salt)
-                .map_err(|e| UniError::CustomError(format!("{}", e.to_string())))?
+                .map_err(|e| AppError::BadRequest(format!("{}", e.to_string())))?
                 .to_string();
 
             password_hash
@@ -243,7 +243,7 @@ pub async fn get_super_admin(
     let model = super_admin::Entity::find_by_id(super_user_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or_else(|| UniError::NotFound(format!("{} not exist", super_user_id)))?;
+        .ok_or_else(|| AppError::NotFound(format!("{} not exist", super_user_id)))?;
 
     UniResponse::ok(Some(model.into())).into()
 }
