@@ -127,11 +127,15 @@ pub async fn run() -> std::io::Result<()> {
         task_scheduler_arc.clone(),
     ));
 
-    // AWD crypto once from the same process secret
+    // AWD runtime + crypto (DockerRuntime wraps the shared Docker client)
+    let awd_containers: Arc<dyn fcmc::AwdContainerRuntime> =
+        Arc::new(fcmc::DockerRuntime::new(docker.get_ref().clone()));
+
     let awd_deps = match AwdCrypto::from_secret_bytes(config.auth.jwt_secret.as_bytes()) {
         Ok(crypto) => web::Data::new(AwdDependencies {
             crypto: Arc::new(crypto),
             publisher: publisher.clone(),
+            containers: awd_containers.clone(),
         }),
         Err(e) => {
             error!(
@@ -144,6 +148,7 @@ pub async fn run() -> std::io::Result<()> {
                     32
                 ]))),
                 publisher: publisher.clone(),
+                containers: awd_containers,
             })
         }
     };

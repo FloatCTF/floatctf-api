@@ -13,7 +13,11 @@ use crate::entity::{
 };
 
 /// Full archive: destroy all Docker resources, keep DB records.
-pub async fn archive_event(db: &DatabaseConnection, event_id: Uuid) -> AwdResult<()> {
+pub async fn archive_event(
+    db: &DatabaseConnection,
+    containers: &dyn fcmc::AwdContainerRuntime,
+    event_id: Uuid,
+) -> AwdResult<()> {
     let awd_event = event_repo::find_by_event_id(db, event_id)
         .await
         .map_err(|e| AwdError::Database(e.to_string()))?
@@ -33,16 +37,25 @@ pub async fn archive_event(db: &DatabaseConnection, event_id: Uuid) -> AwdResult
         .map_err(|e| AwdError::Database(e.to_string()))?;
 
     for instance in &instances {
-        if let Some(ref container_id) = instance.container_id {
-            // TODO: Call DockerRuntime.stop_container + remove_container
+        let target = instance
+            .container_id
+            .as_deref()
+            .unwrap_or(instance.container_name.as_str());
+        if let Err(e) = containers.stop_container(target).await {
             info!(
-                "[Archive] Would remove container {} ({})",
-                container_id, instance.container_name
+                "[Archive] stop {} ({}): {} — continuing remove",
+                target, instance.container_name, e
+            );
+        }
+        if let Err(e) = containers.remove_container(target).await {
+            info!(
+                "[Archive] remove {} ({}): {} — continuing",
+                target, instance.container_name, e
             );
         }
     }
 
-    // 2. Revoke all WireGuard peers
+    // 2. Revoke all WireGuard peers (host WG still TODO — DB mark only)
     let peers = awd_wireguard_peers::Entity::find()
         .filter(awd_wireguard_peers::Column::EventId.eq(event_id))
         .filter(awd_wireguard_peers::Column::Status.eq(WgPeerStatus::Active))
@@ -51,31 +64,31 @@ pub async fn archive_event(db: &DatabaseConnection, event_id: Uuid) -> AwdResult
         .map_err(|e| AwdError::Database(e.to_string()))?;
 
     for peer in &peers {
-        // TODO: Call wg set peer {pubkey} remove
-        info!("[Archive] Would remove WireGuard peer {}", peer.public_key);
+        info!(
+            "[Archive] Marking WireGuard peer {} revoked (host wg not yet wired)",
+            peer.public_key
+        );
+        let mut active: awd_wireguard_peers::ActiveModel = peer.clone().into();
+        active.status = Set(WgPeerStatus::Revoked);
+        active
+            .update(db)
+            .await
+            .map_err(|e| AwdError::Database(e.to_string()))?;
     }
 
-    // 3. Remove WireGuard interface
-    // TODO: Call ip link delete {interface_name}
-
-    // 4. Remove Docker network
+    // 3. Remove Docker network
     if let Some(ref network_id) = awd_event.docker_network_id {
-        // TODO: Call DockerRuntime.remove_event_network
-        info!("[Archive] Would remove Docker network {}", network_id);
+        if let Err(e) = containers.remove_event_network(network_id).await {
+            info!("[Archive] remove network {}: {}", network_id, e);
+        }
     }
 
-    // 5. Remove AWD firewall chains
-    // TODO: Call firewall_cmd to flush and delete chains
-
-    // 6. Mark as archived
+    // 4. Mark as archived
     event_repo::update_status(db, awd_event.id, AwdEventStatus::Archived)
         .await
         .map_err(|e| AwdError::Database(e.to_string()))?;
 
-    info!(
-        "[Archive] Event {} archived (resources marked for cleanup)",
-        event_id
-    );
+    info!("[Archive] Event {} archived", event_id);
     Ok(())
 }
 

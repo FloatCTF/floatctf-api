@@ -250,12 +250,17 @@ pub async fn adjust_score(
 pub async fn deploy_awd_event(
     _admin: SuperAdminJwtGuard,
     ctx: ReqCtx,
+    awd: web::Data<crate::bootstrap::AwdDependencies>,
     path: web::Path<Uuid>,
 ) -> UniResult<()> {
     let event_id = path.into_inner();
-    crate::awd::service::deploy_service::deploy_event(ctx.db.get_ref(), event_id)
-        .await
-        .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
+    crate::awd::service::deploy_service::deploy_event(
+        ctx.db.get_ref(),
+        awd.containers.as_ref(),
+        event_id,
+    )
+    .await
+    .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
     UniResponse::ok_none().into()
 }
 
@@ -309,11 +314,13 @@ pub async fn run_precheck(
 pub async fn admin_reset_gamebox(
     _admin: SuperAdminJwtGuard,
     ctx: ReqCtx,
+    awd: web::Data<crate::bootstrap::AwdDependencies>,
     path: web::Path<(Uuid, Uuid)>,
 ) -> UniResult<()> {
     let (event_id, instance_id) = path.into_inner();
     crate::awd::service::reset_service::execute_reset(
         ctx.db.get_ref(),
+        awd.containers.as_ref(),
         crate::awd::service::reset_service::ResetContext {
             event_id,
             instance_id,
@@ -398,12 +405,17 @@ pub async fn get_judge_batches(
 pub async fn archive_event(
     _admin: SuperAdminJwtGuard,
     ctx: ReqCtx,
+    awd: web::Data<crate::bootstrap::AwdDependencies>,
     path: web::Path<Uuid>,
 ) -> UniResult<()> {
     let event_id = path.into_inner();
-    crate::awd::service::archive_service::archive_event(ctx.db.get_ref(), event_id)
-        .await
-        .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
+    crate::awd::service::archive_service::archive_event(
+        ctx.db.get_ref(),
+        awd.containers.as_ref(),
+        event_id,
+    )
+    .await
+    .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
     UniResponse::ok_none().into()
 }
 

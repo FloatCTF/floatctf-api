@@ -18,23 +18,23 @@ use crate::entity::{
     awd_events, awd_gamebox_instances, awd_gamebox_templates, awd_team_networks, event_teams,
     sea_orm_active_enums::{AwdEventStatus, GameboxStatus},
 };
+use fcmc::{AwdContainerRuntime, EventNetworkSpec};
 
 /// Orchestrate the full deployment of an AWD event.
 ///
 /// Steps (each idempotent):
 /// 1. Create Docker network
-/// 2. Create FlagServer container
-/// 3. Create JudgeServer container
+/// 2. Create FlagServer container (later)
+/// 3. Create JudgeServer container (later)
 /// 4. Allocate GameBox IPs for all teams
-/// 5. Create GameBox containers
-/// 6. Create WireGuard interface
-/// 7. Apply hardening firewall rules
+/// 5. Create GameBox containers (later — DB rows first)
+/// 6. Create WireGuard interface (later)
+/// 7. Apply hardening firewall rules (later)
 /// 8. Verify basic state → mark deployed
 pub async fn deploy_event(
     db: &DatabaseConnection,
+    containers: &dyn AwdContainerRuntime,
     event_id: Uuid,
-    // In production these would be injected: Docker client, WireGuard runner, etc.
-    // For now, the service coordinates DB state only.
 ) -> AwdResult<()> {
     let awd_event = event_repo::find_by_event_id(db, event_id)
         .await
@@ -54,16 +54,30 @@ pub async fn deploy_event(
         .map_err(|e| AwdError::Database(e.to_string()))?;
 
     // ── Step 1: Create Docker network ──
-    if awd_event.docker_network_id.is_none() {
+    let mut docker_network_id = awd_event.docker_network_id.clone();
+    let mut docker_network_name = awd_event.docker_network_name.clone();
+    if docker_network_id.is_none() {
         info!("[Deploy] Creating Docker network for event {}", event_id);
-        // TODO: call DockerRuntime.create_event_network
-        // For now, mark the expected network name
+        let net_name = format!("fctf-awd-{}", &event_id.to_string()[..8]);
+        let handle = containers
+            .create_event_network(EventNetworkSpec {
+                event_id,
+                network_name: net_name.clone(),
+                subnet_cidr: awd_event.gamebox_cidr.clone(),
+                internal: true,
+            })
+            .await
+            .map_err(|e| AwdError::Docker(e.to_string()))?;
+
+        docker_network_id = Some(handle.network_id.clone());
+        docker_network_name = Some(handle.network_name.clone());
+
         let mut active: awd_events::ActiveModel = awd_events::ActiveModel {
             id: Set(awd_event.id),
+            docker_network_id: Set(docker_network_id.clone()),
+            docker_network_name: Set(docker_network_name.clone()),
             ..Default::default()
         };
-        let net_name = format!("fctf-awd-{}", &event_id.to_string()[..8]);
-        active.docker_network_name = Set(Some(net_name.clone()));
         active
             .update(db)
             .await
@@ -147,7 +161,7 @@ pub async fn deploy_event(
                 status: Set(GameboxStatus::Pending),
                 container_name: Set(container_name),
                 gamebox_ip: Set(ip),
-                docker_network_id: Set(awd_event.docker_network_id.clone()),
+                docker_network_id: Set(docker_network_id.clone()),
                 health_status: Set("unknown".to_string()),
                 ..Default::default()
             };

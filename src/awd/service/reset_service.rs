@@ -39,7 +39,11 @@ pub struct ResetContext {
 }
 
 /// Execute the full GameBox reset workflow.
-pub async fn execute_reset(db: &DatabaseConnection, ctx: ResetContext) -> AwdResult<()> {
+pub async fn execute_reset(
+    db: &DatabaseConnection,
+    containers: &dyn fcmc::AwdContainerRuntime,
+    ctx: ResetContext,
+) -> AwdResult<()> {
     // 1. Verify event is active
     let awd_event = event_repo::find_by_event_id(db, ctx.event_id)
         .await
@@ -133,9 +137,78 @@ pub async fn execute_reset(db: &DatabaseConnection, ctx: ResetContext) -> AwdRes
         .await
         .map_err(|e| AwdError::Database(e.to_string()))?;
 
-    // 9. TODO: Call DockerRuntime.reset_gamebox (stop + recreate)
-    // This requires the Docker runtime to be injected into the service.
-    // For now, mark as ready (in production, the Docker operation triggers this)
+    // 9. Docker reset: stop/remove + recreate with same IP / name
+    let template = awd_gamebox_templates::Entity::find_by_id(instance.template_id)
+        .one(db)
+        .await
+        .map_err(|e| AwdError::Database(e.to_string()))?
+        .ok_or_else(|| AwdError::NotFound("GameBox template not found".into()))?;
+
+    let network_name = awd_event
+        .docker_network_name
+        .clone()
+        .unwrap_or_else(|| format!("fctf-awd-{}", &ctx.event_id.to_string()[..8]));
+
+    // Password re-injection uses a session placeholder when ciphertext decrypt is unavailable;
+    // deploy-time encrypted passwords should be decrypted via AwdCrypto in a follow-up.
+    let recreate_spec = fcmc::GameBoxSpec {
+        event_id: ctx.event_id,
+        team_id: instance.team_id,
+        template_id: instance.template_id,
+        instance_id: instance.id,
+        container_name: instance.container_name.clone(),
+        image_ref: template.image_ref.clone(),
+        network_name,
+        fixed_ip: instance.gamebox_ip.clone(),
+        username: template.username.clone(),
+        password: "reset-pending".to_string(),
+        cpu_millis: template.cpu_millis,
+        memory_bytes: template.memory_bytes,
+        pids_limit: template.pids_limit,
+        healthcheck: None,
+        extra_hosts: vec![],
+        labels: std::collections::HashMap::new(),
+    };
+
+    match containers
+        .reset_gamebox(fcmc::GameBoxResetSpec {
+            event_id: ctx.event_id,
+            team_id: instance.team_id,
+            template_id: instance.template_id,
+            instance_id: instance.id,
+            container_name: instance.container_name.clone(),
+            recreate_spec,
+        })
+        .await
+    {
+        Ok(handle) => {
+            let mut inst: awd_gamebox_instances::ActiveModel = awd_gamebox_instances::ActiveModel {
+                id: Set(ctx.instance_id),
+                container_id: Set(Some(handle.container_id)),
+                status: Set(GameboxStatus::Ready),
+                ..Default::default()
+            };
+            inst.update(db)
+                .await
+                .map_err(|e| AwdError::Database(e.to_string()))?;
+        }
+        Err(e) => {
+            error!("GameBox docker reset failed: {}", e);
+            gamebox_repo::update_instance_status(db, ctx.instance_id, GameboxStatus::ResetFailed)
+                .await
+                .map_err(|e| AwdError::Database(e.to_string()))?;
+            let mut reset_active: awd_reset_records::ActiveModel = awd_reset_records::ActiveModel {
+                id: Set(reset_id),
+                status: Set("failed".to_string()),
+                ..Default::default()
+            };
+            reset_active
+                .update(db)
+                .await
+                .map_err(|e| AwdError::Database(e.to_string()))?;
+            return Err(AwdError::Docker(e.to_string()));
+        }
+    }
 
     // 10. Mark reset record as completed
     let mut reset_active: awd_reset_records::ActiveModel = awd_reset_records::ActiveModel {

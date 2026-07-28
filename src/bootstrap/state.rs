@@ -13,6 +13,7 @@ use crate::infrastructure::audit::AuditService;
 use crate::infrastructure::realtime::EventPublisher;
 use crate::log::LogService;
 use crate::scheduler::TaskScheduler;
+use fcmc::AwdContainerRuntime;
 
 /// Central application state, shared across all request handlers.
 ///
@@ -48,6 +49,8 @@ pub struct AwdDependencies {
     pub crypto: Arc<AwdCrypto>,
     /// Same publisher as AppState (shared).
     pub publisher: Arc<dyn EventPublisher>,
+    /// Docker-backed AWD container/network runtime.
+    pub containers: Arc<dyn AwdContainerRuntime>,
 }
 
 impl AppState {

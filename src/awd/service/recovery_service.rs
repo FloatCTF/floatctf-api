@@ -35,7 +35,10 @@ use crate::entity::{
 };
 
 /// Run recovery for all active AWD events on startup.
-pub async fn recover_all(db: &DatabaseConnection) -> AwdResult<u32> {
+pub async fn recover_all(
+    db: &DatabaseConnection,
+    containers: &dyn fcmc::AwdContainerRuntime,
+) -> AwdResult<u32> {
     let active_events = event_repo::find_active_events(db)
         .await
         .map_err(|e| AwdError::Database(e.to_string()))?;
@@ -43,7 +46,7 @@ pub async fn recover_all(db: &DatabaseConnection) -> AwdResult<u32> {
     let mut recovered = 0u32;
 
     for event in &active_events {
-        match recover_event(db, event).await {
+        match recover_event(db, containers, event).await {
             Ok(n) => {
                 recovered += n;
                 info!(
@@ -72,55 +75,70 @@ pub async fn recover_all(db: &DatabaseConnection) -> AwdResult<u32> {
 }
 
 /// Recover a single AWD event's resources.
-async fn recover_event(db: &DatabaseConnection, event: &awd_events::Model) -> AwdResult<u32> {
+async fn recover_event(
+    db: &DatabaseConnection,
+    containers: &dyn fcmc::AwdContainerRuntime,
+    event: &awd_events::Model,
+) -> AwdResult<u32> {
     let mut recovered = 0u32;
 
-    // ── Step 1: Reconcile GameBox instances ──
-    // In production, this would:
-    // - Call DockerRuntime.list_event_containers(event.event_id)
-    // - Compare with DB instances
-    // - Auto-recreate missing containers
-    // - Record orphan containers
+    // List live Docker containers for this event (by AWD labels).
+    let live = containers
+        .list_event_containers(event.event_id)
+        .await
+        .map_err(|e| AwdError::Docker(e.to_string()))?;
+    let live_by_name: std::collections::HashMap<String, &fcmc::ContainerState> =
+        live.iter().map(|c| (c.container_name.clone(), c)).collect();
 
-    // For now, check DB instances and update container_id if missing
     let instances = crate::awd::repo::gamebox_repo::find_instances_by_event(db, event.event_id)
         .await
         .map_err(|e| AwdError::Database(e.to_string()))?;
 
     for instance in &instances {
-        match instance.status {
-            GameboxStatus::Creating | GameboxStatus::Running | GameboxStatus::Pending => {
-                // These should have been ready at startup — mark as missing
-                // TODO: actually check Docker and recreate if possible
-                warn!(
-                    "[Recovery] Instance {} ({}) was {:?} — marking missing",
-                    instance.id, instance.container_name, instance.status
-                );
-                crate::awd::repo::gamebox_repo::update_instance_status(
-                    db,
-                    instance.id,
-                    GameboxStatus::Missing,
-                )
-                .await
-                .map_err(|e| AwdError::Database(e.to_string()))?;
+        match live_by_name.get(&instance.container_name) {
+            Some(state) if state.running => {
+                if instance.container_id.as_deref() != Some(state.container_id.as_str()) {
+                    let mut active: awd_gamebox_instances::ActiveModel =
+                        awd_gamebox_instances::ActiveModel {
+                            id: Set(instance.id),
+                            container_id: Set(Some(state.container_id.clone())),
+                            status: Set(GameboxStatus::Ready),
+                            ..Default::default()
+                        };
+                    active
+                        .update(db)
+                        .await
+                        .map_err(|e| AwdError::Database(e.to_string()))?;
+                }
                 recovered += 1;
             }
-            GameboxStatus::Ready | GameboxStatus::Running => {
-                // Healthy instance — verify Docker agrees
-                // TODO: inspect container in Docker
-                recovered += 1;
-            }
-            _ => {
-                // Other states: leave as-is
+            Some(_) | None => {
+                // Expected container missing or stopped
+                if matches!(
+                    instance.status,
+                    GameboxStatus::Ready
+                        | GameboxStatus::Running
+                        | GameboxStatus::Creating
+                        | GameboxStatus::Pending
+                ) {
+                    warn!(
+                        "[Recovery] Instance {} ({}) missing in Docker — marking missing",
+                        instance.id, instance.container_name
+                    );
+                    crate::awd::repo::gamebox_repo::update_instance_status(
+                        db,
+                        instance.id,
+                        GameboxStatus::Missing,
+                    )
+                    .await
+                    .map_err(|e| AwdError::Database(e.to_string()))?;
+                    recovered += 1;
+                }
             }
         }
     }
 
-    // ── Step 2: Recover WireGuard interfaces ──
-    // TODO: Read all active peers from DB, add to WireGuard interface
-
-    // ── Step 3: Recover firewall rules ──
-    // TODO: Render rules from DB state, apply via iptables-restore
+    // WireGuard + firewall restore remain host-side TODOs.
 
     Ok(recovered)
 }
