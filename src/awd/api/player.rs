@@ -12,7 +12,7 @@ use crate::{
         repo::{gamebox_repo, score_repo, event_repo, round_repo},
         service::{flag_service, submission_service, score_service, gamebox_service},
     },
-    entity::event_team_members,
+    modules::events::repo,
     prelude::*,
 };
 
@@ -30,11 +30,8 @@ pub async fn get_my_gameboxes(
     let event_id = path.into_inner();
     let user = user.into_inner();
 
-    // Find user's team for this event
-    let membership = event_team_members::Entity::find()
-        .filter(event_team_members::Column::EventId.eq(event_id))
-        .filter(event_team_members::Column::UserId.eq(user.id))
-        .one(ctx.db.get_ref())
+    // Find user's team for this event (using centralized repository)
+    let membership = repo::find_user_team_membership(ctx.db.get_ref(), event_id, user.id)
         .await
         .map_err(|e| UniError::DatabaseError(e.to_string()))?
         .ok_or_else(|| UniError::NotFound("You are not in a team for this event".into()))?;
