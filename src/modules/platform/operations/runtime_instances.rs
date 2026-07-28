@@ -94,7 +94,7 @@ pub async fn get_instance(
     let model = instances::Entity::find_by_id(instance_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", instance_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", instance_id)))?;
 
     UniResponse::ok(Some(model.into())).into()
 }

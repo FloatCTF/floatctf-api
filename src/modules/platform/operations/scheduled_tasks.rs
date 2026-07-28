@@ -1,6 +1,6 @@
 use crate::api::dto::map_dto_vec;
 
-use crate::modules::platform::ScheduledTasksDto;
+use super::scheduled_tasks_dto::ScheduledTasksDto;
 use crate::{
     api::{FilterMapping, dto::DeleteItemsRequest, prelude::*, sea_orm_utils::query_query},
     entity::scheduled_tasks,
@@ -105,7 +105,7 @@ pub async fn patch_scheduled_task(
     let task = scheduled_tasks::Entity::find_by_id(task_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", task_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", task_id)))?;
 
     let mut m_task = task.into_active_model();
 
@@ -238,7 +238,7 @@ pub async fn get_scheduled_task(
     let model = scheduled_tasks::Entity::find_by_id(task_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", task_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", task_id)))?;
 
     UniResponse::ok(Some(model.into())).into()
 }
@@ -256,7 +256,7 @@ pub async fn run_scheduled_task(
     let task = scheduled_tasks::Entity::find_by_id(task_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", task_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", task_id)))?;
 
     let mut m_task = task.into_active_model();
     m_task.status = Set("pending".to_string());
@@ -297,7 +297,7 @@ pub async fn delete_scheduled_task(
             .await?;
         if let Some(task) = task {
             if task.protected {
-                return Err(UniError::CustomError(format!(
+                return Err(AppError::BadRequest(format!(
                     "protected scheduled task can not be deleted: {}",
                     task.task_name
                 )));

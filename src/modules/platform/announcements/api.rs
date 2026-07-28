@@ -4,7 +4,7 @@ use sea_orm::Condition;
 
 use crate::api::dto::map_dto_vec;
 
-use crate::modules::platform::AnnouncementsDto;
+use super::dto::AnnouncementsDto;
 use crate::{
     api::{
         FilterMapping, dto::DeleteItemsRequest, apply_filters, prelude::*,
@@ -123,7 +123,7 @@ pub async fn create_announcement(
     let publisher = super_admin::Entity::find_by_id(publisher_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(
+        .ok_or(AppError::NotFound(format!(
             "SuperAdmin {} not exist",
             publisher_id
         )))?
@@ -174,7 +174,7 @@ pub async fn patch_announcement(
     let announcement = announcements::Entity::find_by_id(announcement_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(
+        .ok_or(AppError::NotFound(format!(
             " {} not exist",
             announcement_id
         )))?;

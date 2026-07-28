@@ -37,7 +37,7 @@ pub async fn upload_image(
     let body = ByteStream::from(
         tokio::fs::read(&image_file.file.path())
             .await
-            .map_err(|e| UniError::InternalError(format!("Failed to read image file: {}", e)))?,
+            .map_err(|e| AppError::Internal(format!("Failed to read image file: {}", e)))?,
     );
 
     ctx.rustfs
@@ -47,7 +47,7 @@ pub async fn upload_image(
         .body(body)
         .send()
         .await
-        .map_err(|e| UniError::InternalError(format!("Failed to upload image to S3: {}", e)))?;
+        .map_err(|e| AppError::Internal(format!("Failed to upload image to S3: {}", e)))?;
 
     let render_path = format!("/public/{}", image_path);
 
@@ -82,7 +82,7 @@ pub async fn upload_avatar(
     let body = ByteStream::from(
         tokio::fs::read(&avatar_file.file.path())
             .await
-            .map_err(|e| UniError::InternalError(format!("Failed to read avatar file: {}", e)))?,
+            .map_err(|e| AppError::Internal(format!("Failed to read avatar file: {}", e)))?,
     );
 
     ctx.rustfs
@@ -92,7 +92,7 @@ pub async fn upload_avatar(
         .body(body)
         .send()
         .await
-        .map_err(|e| UniError::InternalError(format!("Failed to upload avatar to S3: {}", e)))?;
+        .map_err(|e| AppError::Internal(format!("Failed to upload avatar to S3: {}", e)))?;
 
     let avatar_url = format!("/public/{}", image_path);
 

@@ -1,6 +1,6 @@
 use crate::api::dto::map_dto_vec;
 
-use crate::modules::platform::SettingsDto;
+use super::dto::SettingsDto;
 use crate::{
     api::{dto::DeleteItemsRequest, prelude::*},
     entity::{sea_orm_active_enums::SettingValueType, settings},
@@ -84,7 +84,7 @@ pub async fn patch_setting(
     let setting = settings::Entity::find_by_id(setting_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", setting_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", setting_id)))?;
 
     let mut m_setting = setting.into_active_model();
 
@@ -137,7 +137,7 @@ pub async fn delete_setting(
             .await?;
         if let Some(setting) = setting {
             if setting.protected {
-                return Err(UniError::CustomError(format!(
+                return Err(AppError::BadRequest(format!(
                     "protected setting can not be deleted: {}",
                     setting.key
                 )));

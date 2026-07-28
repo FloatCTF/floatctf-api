@@ -4,7 +4,7 @@ use sea_orm::Condition;
 
 use crate::api::dto::map_dto_vec;
 
-use crate::modules::platform::LogsDto;
+use super::logs_dto::LogsDto;
 use crate::{
     api::{FilterMapping, prelude::*, sea_orm_utils::query_query},
     entity::logs,
@@ -81,7 +81,7 @@ pub async fn get_log(
     let model = logs::Entity::find_by_id(log_id)
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound(format!(" {} not exist", log_id)))?;
+        .ok_or(AppError::NotFound(format!(" {} not exist", log_id)))?;
 
     UniResponse::ok(Some(model.into())).into()
 }

@@ -59,7 +59,7 @@ pub async fn get_containers(
         .docker
         .list_containers(Some(list_opts))
         .await
-        .map_err(|e| UniError::CustomError(e.to_string()))?;
+        .map_err(|e| AppError::BadRequest(e.to_string()))?;
 
     let result: Vec<FloatDockerContainer> = all_containers
         .into_iter()
@@ -129,7 +129,7 @@ pub async fn stop_container(
     ctx.docker
         .stop_container(&container_id, Some(options))
         .await
-        .map_err(|e| UniError::CustomError(e.to_string()))?;
+        .map_err(|e| AppError::BadRequest(e.to_string()))?;
 
     ctx.log
         .add_log(
@@ -159,7 +159,7 @@ pub async fn start_container(
     ctx.docker
         .start_container(&container_id, None::<StartContainerOptions>)
         .await
-        .map_err(|e| UniError::CustomError(e.to_string()))?;
+        .map_err(|e| AppError::BadRequest(e.to_string()))?;
 
     ctx.log
         .add_log(
@@ -194,7 +194,7 @@ pub async fn delete_container(
     ctx.docker
         .remove_container(&container_id, Some(options))
         .await
-        .map_err(|e| UniError::CustomError(e.to_string()))?;
+        .map_err(|e| AppError::BadRequest(e.to_string()))?;
 
     ctx.log
         .add_log(
@@ -229,7 +229,7 @@ pub async fn get_images(
         .docker
         .list_images(Some(ListImagesOptionsBuilder::default().build()))
         .await
-        .map_err(|e| UniError::CustomError(e.to_string()))?;
+        .map_err(|e| AppError::BadRequest(e.to_string()))?;
 
     let result: Vec<ImageInfo> = images
         .into_iter()
@@ -273,7 +273,7 @@ pub async fn delete_image(
             None::<DockerCredentials>,
         )
         .await
-        .map_err(|e| UniError::CustomError(e.to_string()))?;
+        .map_err(|e| AppError::BadRequest(e.to_string()))?;
 
     ctx.log
         .add_log(
@@ -308,7 +308,7 @@ pub async fn get_networks(
         .docker
         .list_networks(Some(ListNetworksOptionsBuilder::default().build()))
         .await
-        .map_err(|e| UniError::CustomError(e.to_string()))?;
+        .map_err(|e| AppError::BadRequest(e.to_string()))?;
 
     let result: Vec<NetworkInfo> = networks
         .into_iter()
@@ -381,7 +381,7 @@ pub async fn create_network(
     ctx.docker
         .create_network(config)
         .await
-        .map_err(|e| UniError::CustomError(e.to_string()))?;
+        .map_err(|e| AppError::BadRequest(e.to_string()))?;
 
     ctx.log
         .add_log(
@@ -418,7 +418,7 @@ pub async fn delete_network(
     ctx.docker
         .remove_network(&network_id)
         .await
-        .map_err(|e| UniError::CustomError(e.to_string()))?;
+        .map_err(|e| AppError::BadRequest(e.to_string()))?;
 
     ctx.log
         .add_log(

@@ -10,7 +10,7 @@ use serde_json::json;
 use tracing::info;
 
 use crate::{
-    api::{UniError, UniResponse, UniResult, extractor::auth::SuperAdminJwtGuard, prelude::*},
+    api::{AppError, UniResponse, UniResult, extractor::auth::SuperAdminJwtGuard, prelude::*},
     infrastructure::WebRustfs,
 };
 
@@ -52,10 +52,10 @@ pub async fn download(
         .key(&params.key)
         .presigned(
             PresigningConfig::expires_in(Duration::from_secs(90))
-                .map_err(|e| UniError::CustomError(e.to_string()))?,
+                .map_err(|e| AppError::BadRequest(e.to_string()))?,
         )
         .await
-        .map_err(|e| UniError::CustomError(e.to_string()))?;
+        .map_err(|e| AppError::BadRequest(e.to_string()))?;
 
     let message = format!(
         "[ADMIN] {} downloading {}",

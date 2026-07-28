@@ -26,7 +26,7 @@ pub struct SqlResult {
 }
 
 #[post("/exec_sql")]
-async fn exec_sql(
+pub async fn exec_sql(
     ctx: ReqCtx,
     user: SuperAdminJwtGuard,
     ss: Json<SqlStatement>,
@@ -36,7 +36,7 @@ async fn exec_sql(
         std::env::var("ENABLE_UNSAFE_SQL_ADMIN").unwrap_or_else(|_| "0".to_string()) == "1";
 
     if !enabled {
-        return Err(UniError::NotFound(
+        return Err(AppError::NotFound(
             "SQL execution is disabled. Set ENABLE_UNSAFE_SQL_ADMIN=1 to enable.".into(),
         ));
     }
@@ -63,7 +63,7 @@ async fn exec_sql(
 
     // 1. Length limit
     if sql.len() > MAX_SQL_LENGTH {
-        return Err(UniError::BadRequest(format!(
+        return Err(AppError::BadRequest(format!(
             "SQL exceeds maximum length ({} > {})",
             sql.len(),
             MAX_SQL_LENGTH
@@ -75,7 +75,7 @@ async fn exec_sql(
     if trimmed.len() > 1 {
         let without_trailing = trimmed.trim_end_matches(';').trim_end();
         if without_trailing.contains(';') {
-            return Err(UniError::BadRequest(
+            return Err(AppError::BadRequest(
                 "Multi-statement SQL is not allowed".into(),
             ));
         }
@@ -104,7 +104,7 @@ async fn exec_sql(
             .to_uppercase()
             .starts_with("/* ADMIN_CONFIRMED */")
         {
-            return Err(UniError::BadRequest(format!(
+            return Err(AppError::BadRequest(format!(
                 "Write statements must be prefixed with /* ADMIN_CONFIRMED */. \
                  Statement type '{}' is not read-only.",
                 sql_cmd
@@ -169,8 +169,8 @@ async fn exec_sql(
                         elapsed_ms: elapsed,
                     })
                 }
-                Ok(Err(e)) => Err(UniError::SQLError(e.to_string())),
-                Err(_) => Err(UniError::BadRequest(format!(
+                Ok(Err(e)) => Err(AppError::BadRequest(e.to_string())),
+                Err(_) => Err(AppError::BadRequest(format!(
                     "SQL execution timed out ({}s limit)",
                     SQL_TIMEOUT_SECS
                 ))),
@@ -211,8 +211,8 @@ async fn exec_sql(
                     elapsed_ms: elapsed,
                 })
             }
-            Ok(Err(e)) => Err(UniError::SQLError(e.to_string())),
-            Err(_) => Err(UniError::BadRequest(format!(
+            Ok(Err(e)) => Err(AppError::BadRequest(e.to_string())),
+            Err(_) => Err(AppError::BadRequest(format!(
                 "SQL execution timed out ({}s limit)",
                 SQL_TIMEOUT_SECS
             ))),

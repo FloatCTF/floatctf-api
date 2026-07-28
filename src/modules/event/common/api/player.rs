@@ -10,7 +10,7 @@ use crate::{
     api::{apply_filters, prelude::*},
     entity::{event_announcements, event_teams, event_users, events, instances},
     modules::event::common::application::player_service::{self as svc},
-    modules::platform::download::generate_presigned_download_url,
+    modules::platform::files::download::generate_presigned_download_url,
 };
 
 // Re-export DTOs / adapters for other handlers (admin dashboard, etc.).
@@ -67,7 +67,7 @@ pub async fn get_event_capabilities(
         .filter(events::Column::Hidden.eq(false))
         .one(ctx.db.get_ref())
         .await?
-        .ok_or(UniError::NotFound("event not found".to_string()))?;
+        .ok_or(AppError::NotFound("event not found".to_string()))?;
     let caps = crate::modules::event::EventModuleRegistry::capabilities_for(&event.r#type);
     UniResponse::ok(Some(caps)).into()
 }
@@ -288,7 +288,7 @@ pub async fn get_trend(
 ) -> UniResult<Vec<TrendItem>> {
     let trend_items = svc::get_trend(ctx.db, *event_id)
         .await
-        .map_err(|e| UniError::CustomError(format!("{}", e)))?;
+        .map_err(|e| AppError::BadRequest(format!("{}", e)))?;
     UniResponse::ok(trend_items.into()).into()
 }
 
@@ -318,6 +318,6 @@ pub async fn get_own_wp(
         5 * 60, // 5 minutes
     )
     .await
-    .map_err(|e| UniError::InternalError(format!("Failed to generate signed URL: {}", e)))?;
+    .map_err(|e| AppError::Internal(format!("Failed to generate signed URL: {}", e)))?;
     UniResponse::ok(Some(signed_url)).into()
 }
