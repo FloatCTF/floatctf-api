@@ -1,14 +1,6 @@
 mod announcements;
-mod challenge_sets;
-mod challenge_solves;
-mod challenge_writeups;
-mod challenges;
-mod discussions;
 pub mod download;
-mod super_admin;
 mod uploads;
-mod users;
-mod weapons;
 pub use crate::modules::event::common::api::{
     __get_scoreboard, __get_trend, ScoreboardItem, TrendItem,
 };
@@ -16,38 +8,18 @@ use actix_web::web::{ServiceConfig, scope};
 
 pub fn config(cfg: &mut ServiceConfig) {
     // POST /api/admin/session
-    cfg.service(super_admin::super_admin_login);
+    cfg.configure(crate::modules::identity::configure_session_routes);
+    // Player identity: /api/users/*
+    cfg.configure(crate::modules::identity::configure_player_routes);
     // GET /api/weapons
-    cfg.service(scope("/weapons").service(weapons::get_weapons));
+    cfg.service(scope("/weapons").configure(crate::modules::weapon::configure_player_routes));
 
     // GET /api/announcements
     cfg.service(scope("/announcements").service(announcements::get_announcements));
 
-    // GET /api/discussions
+    // GET /api/discussions/**
     cfg.service(
-        scope("/discussions")
-            // GET /api/discussions
-            .service(discussions::get_discussions)
-            // GET /api/discussions/{discussion_id}
-            .service(discussions::get_discussion)
-            // POST /api/discussions
-            .service(discussions::create_discussion)
-            // PATCH /api/discussions/{discussion_id}
-            .service(discussions::patch_discussion)
-            // DELETE /api/discussions/{discussion_id}
-            .service(discussions::delete_discussion)
-            // POST /api/discussions/{discussion_id}/like
-            .service(discussions::like_discussion)
-            // DELETE /api/discussions/{discussion_id}/like
-            .service(discussions::unlike_discussion)
-            // GET /api/discussions/{discussion_id}/comments
-            .service(discussions::get_discussion_comments)
-            // POST /api/discussions/{discussion_id}/comments
-            .service(discussions::create_comment)
-            // PATCH /api/discussions/{discussion_id}/comments/{comment_id}
-            .service(discussions::patch_comment)
-            // DELETE /api/discussions/{discussion_id}/comments/{comment_id}
-            .service(discussions::delete_comment),
+        scope("/discussions").configure(crate::modules::community::configure_player_routes),
     );
 
     // POST /api/uploads/image
@@ -56,67 +28,17 @@ pub fn config(cfg: &mut ServiceConfig) {
             .service(uploads::upload_image)
             .service(uploads::upload_avatar),
     );
-    cfg.service(
-        scope("/users")
-            // POST /api/users/session
-            .service(users::user_login)
-            // POST /api/users
-            .service(users::create_user)
-            // GET /api/users/me
-            .service(users::get_me)
-            // PATCH /api/users/me
-            .service(users::patch_me)
-            // POST /api/users/reset_password
-            .service(users::send_reset_email)
-            // POST /api/users/reset?token=token
-            .service(users::reset_password),
-    );
 
     cfg.service(
         scope("/submit").configure(crate::modules::event::jeopardy::api::configure_submit_routes),
     );
 
-    cfg.service(
-        scope("/writeups")
-            // GET /api/writeups/{writeup_id}
-            .service(challenge_writeups::get_writeup)
-            // GET /api/writeups
-            .service(challenge_writeups::get_writeups),
-    );
-
-    cfg.service(
-        scope("/challenges")
-            // GET /api/challenges
-            .service(challenges::get_challenges)
-            // GET /api/challenges/{challenge_id}
-            .service(challenges::get_challenge)
-            // GET /api/challenges/{challenge_id}/instance
-            .service(challenges::get_challenge_instance)
-            // POST /api/challenges/{challenge_id}/my_writeup
-            .service(challenge_writeups::create_challenge_writeup)
-            // GET /api/challenges/{challenge_id}/my_writeup
-            .service(challenge_writeups::get_challenge_writeup)
-            // GET /api/challenges/{challenge_id}/writeups
-            .service(challenge_writeups::get_challenge_writeups),
-    );
-    cfg.service(
-        scope("/challenge_sets")
-            // GET /api/challenge_sets
-            .service(challenge_sets::get_challenge_sets)
-            // GET /api/challenge_sets/{challenge_set_id}
-            .service(challenge_sets::get_challenge_set),
-    );
+    // Challenge catalog player (challenges, sets, writeups, solves)
+    crate::modules::challenge::configure_player_routes(cfg);
 
     cfg.service(
         scope("/instances")
             .configure(crate::modules::event::jeopardy::api::configure_instance_routes),
-    );
-    cfg.service(
-        scope("/solves")
-            // GET /api/challenge_solves
-            .service(challenge_solves::get_solves)
-            // GET /api/challenge_solves/top15users
-            .service(challenge_solves::get_top_15_users),
     );
     cfg.service(
         scope("/events").configure(crate::modules::event::common::api::configure_player_routes),

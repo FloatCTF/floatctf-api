@@ -1,8 +1,5 @@
 mod announcements;
-mod challenge_sets;
-mod challenges;
 mod database;
-mod discussions;
 mod docker;
 mod download;
 pub mod dto;
@@ -16,11 +13,8 @@ mod instances;
 mod logs;
 mod scheduled_tasks;
 mod settings;
-mod super_admin;
 mod system;
 mod terminal;
-mod users;
-mod weapons;
 use actix_web::web::{ServiceConfig, scope};
 
 pub fn config(cfg: &mut ServiceConfig) {
@@ -51,17 +45,7 @@ pub fn config(cfg: &mut ServiceConfig) {
     );
 
     cfg.service(
-        scope("/discussions")
-            // GET /api/admin/discussions
-            .service(discussions::get_discussions)
-            // GET /api/admin/discussions/{discussion_id}
-            .service(discussions::get_discussion)
-            // DELETE /api/admin/discussions
-            .service(discussions::delete_discussions)
-            // GET /api/admin/discussions/{discussion_id}/comments
-            .service(discussions::get_discussion_comments)
-            // DELETE /api/admin/discussions/{discussion_id}/comments/{comment_id}
-            .service(discussions::delete_comment),
+        scope("/discussions").configure(crate::modules::community::configure_admin_routes),
     );
 
     cfg.service(
@@ -76,85 +60,13 @@ pub fn config(cfg: &mut ServiceConfig) {
             .service(settings::patch_setting),
     );
 
-    cfg.service(
-        scope("weapons")
-            // POST /api/admin/weapons
-            .service(weapons::create_weapon)
-            // DELETE /api/admin/weapons
-            .service(weapons::delete_weapon)
-            // PATCH /api/admin/weapons/{weapon_id}
-            .service(weapons::patch_weapon)
-            // GET /api/admin/weapons
-            .service(weapons::get_weapons)
-            // POST /api/admin/weapons/{weapon_id}/upload
-            .service(weapons::upload_weapon),
-    );
+    cfg.service(scope("weapons").configure(crate::modules::weapon::configure_admin_routes));
 
-    cfg.service(
-        scope("/users")
-            // POST /api/admin/users
-            .service(users::create_user)
-            // DELETE /api/admin/users
-            .service(users::delete_user)
-            // PATCH /api/admin/users/{user_id}
-            .service(users::patch_user)
-            // GET /api/admin/users
-            .service(users::get_users)
-            // GET /api/admin/users/{user_id}
-            .service(users::get_user),
-    );
+    // /api/admin/users + /api/admin/super_admin
+    cfg.configure(crate::modules::identity::configure_admin_routes);
 
-    cfg.service(
-        scope("/challenges")
-            // POST /api/admin/challenges/check
-            .service(challenges::check_challenges)
-            // POST /api/admin/challenges/import
-            .service(challenges::web_import_challenge)
-            // POST /api/admin/challenges/{challenge_id}/build
-            .service(challenges::build_challenge)
-            // POST /api/admin/challenges
-            .service(challenges::create_challenge) // 优先级高于 /challenges/{challenge_id}
-            // DELETE /api/admin/challenges
-            .service(challenges::delete_challenge)
-            // PATCH /api/admin/challenges/{challenge_id}
-            .service(challenges::patch_challenge)
-            // GET /api/admin/challenges
-            .service(challenges::get_challenges)
-            // GET /api/admin/challenges/{challenge_id}
-            .service(challenges::get_challenge),
-    );
-
-    cfg.service(
-        scope("/challenge_sets")
-            // POST /api/admin/challenge_sets
-            .service(challenge_sets::create_challenge_set)
-            // DELETE /api/admin/challenge_sets
-            .service(challenge_sets::delete_challenge_set)
-            // GET /api/admin/challenge_sets
-            .service(challenge_sets::get_challenge_sets)
-            // GET /api/admin/challenge_sets/{challenge_set_id}
-            .service(challenge_sets::get_challenge_set)
-            // DELETE /api/admin/challenge_sets/{challenge_set_id}/challenges
-            .service(challenge_sets::delete_challenge_from_set)
-            // POST /api/admin/challenge_sets/{challenge_set_id}/challenges
-            .service(challenge_sets::add_challenge_to_set)
-            // PATCH /api/admin/challenge_sets/{challenge_set_id}
-            .service(challenge_sets::patch_challenge_set),
-    );
-
-    cfg.service(
-        scope("/super_admin")
-            // POST /api/admin/super_admin
-            .service(super_admin::create_super_admin)
-            // DELETE /api/admin/super_admin
-            .service(super_admin::delete_super_admin)
-            // PATCH /api/admin/super_admin/{super_admin_id}
-            .service(super_admin::patch_super_admin)
-            // GET /api/admin/super_admin
-            .service(super_admin::get_super_admins)
-            // GET /api/admin/super_admin/{super_admin_id}
-            .service(super_admin::get_super_admin),
-    );
+    // Challenge catalog admin (CRUD + build/import/check + sets)
+    crate::modules::challenge::configure_admin_routes(cfg);
 
     cfg.service(
         scope("/instances")
