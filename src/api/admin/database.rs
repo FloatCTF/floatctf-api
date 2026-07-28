@@ -45,7 +45,7 @@ async fn exec_sql(
     let sql = ss.into_inner().sql;
 
     // Explicit audit when the dangerous path is actually used (no SQL body stored).
-    crate::infrastructure::audit::AuditService::new(ctx.log.clone())
+    crate::infrastructure::audit::AuditService::new(ctx.log.get_ref().clone())
         .record(
             crate::infrastructure::audit::service::AuditAction::UnsafeSqlExecuted,
             &format!("{} invoked admin SQL endpoint", user.username),
