@@ -10,6 +10,7 @@ use uuid::Uuid;
 use crate::{
     db::{WebDb, WebDocker},
     entity::{event_teams, event_users, events, instances, users},
+    strategies::event::{scoreboard::ScoreboardItem, trend::TrendItem},
 };
 pub enum EventStatus {
     NotStarted,
@@ -20,6 +21,7 @@ pub enum EventStatus {
 #[derive(Debug)]
 pub struct EventContext {
     pub db: WebDb,
+    /// Present for launch/destroy/submit paths; may be a placeholder for pure-read builds.
     pub docker: WebDocker,
     pub event: events::Model,
     pub user: users::Model,
@@ -33,6 +35,8 @@ pub struct EventContextBuilder {
     event: Option<events::Model>,
     user: Option<users::Model>,
     team: Option<event_teams::Model>,
+    /// When true, resolve Team from event_team_members for the user+event.
+    resolve_team: bool,
 }
 impl EventContextBuilder {
     /// 新建 builder
@@ -43,6 +47,7 @@ impl EventContextBuilder {
             event: None,
             user: None,
             team: None,
+            resolve_team: false,
         }
     }
 
@@ -71,19 +76,51 @@ impl EventContextBuilder {
         self
     }
 
-    /// 构造 EventContext
+    /// Auto-load Team membership for this user in the Event (when present).
+    pub fn resolve_team(mut self) -> Self {
+        self.resolve_team = true;
+        self
+    }
+
+    /// 构造 EventContext. Docker is still required for launch/destroy/submit;
+    /// pure-read handlers should prefer strategy methods that only take `db` + `event`.
     pub async fn build(self) -> Result<EventContext> {
-        Ok(EventContext {
-            db: self.db.clone().context("db is required")?,
-            docker: self.docker.context("docker is required")?,
-            user: self.user.context("user is required")?,
-            event: self.event.unwrap_or(
-                events::Entity::find_by_id(Uuid::nil())
-                    .one(self.db.context("db is required")?.get_ref())
+        let db = self.db.clone().context("db is required")?;
+        let user = self.user.context("user is required")?;
+        let event = match self.event {
+            Some(e) => e,
+            None => events::Entity::find_by_id(Uuid::nil())
+                .one(db.get_ref())
+                .await?
+                .ok_or_else(|| anyhow!("Practice Event not found"))?,
+        };
+
+        let team = if let Some(t) = self.team {
+            Some(t)
+        } else if self.resolve_team {
+            use sea_orm::{ColumnTrait, QueryFilter};
+            if let Some(m) = crate::entity::event_team_members::Entity::find()
+                .filter(crate::entity::event_team_members::Column::EventId.eq(event.id))
+                .filter(crate::entity::event_team_members::Column::UserId.eq(user.id))
+                .one(db.get_ref())
+                .await?
+            {
+                event_teams::Entity::find_by_id(m.team_id)
+                    .one(db.get_ref())
                     .await?
-                    .ok_or_else(|| anyhow!("Practice Event not found"))?,
-            ),
-            team: self.team,
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
+        Ok(EventContext {
+            docker: self.docker.context("docker is required")?,
+            db,
+            user,
+            event,
+            team,
         })
     }
 }
@@ -149,7 +186,7 @@ pub trait EventStrategyExt: EventStrategy {
     }
 }
 
-// 专注业务逻辑
+// 专注业务逻辑（EventMode：模式相关投影逐步收拢到此 interface）
 #[async_trait]
 pub trait EventStrategy: Send + Sync {
     async fn submit(&self, ctx: &EventContext, sfr: SubmitFlagRequest) -> Result<()>;
@@ -164,6 +201,43 @@ pub trait EventStrategy: Send + Sync {
         ctx: &EventContext,
         challenge_id: Uuid,
     ) -> Result<instances::Model>;
+
+    /// 本场 Event 计分榜投影（不依赖请求 User / Docker）。
+    async fn get_scoreboard(
+        &self,
+        db: &WebDb,
+        event: &events::Model,
+    ) -> Result<Vec<ScoreboardItem>>;
+
+    /// Score trend projection.
+    async fn get_trend(&self, db: &WebDb, event: &events::Model) -> Result<Vec<TrendItem>>;
+
+    /// Whether the current user/team solved this challenge, and solve order (0 if unsolved).
+    async fn challenge_solve_status(
+        &self,
+        db: &WebDb,
+        event: &events::Model,
+        user: &users::Model,
+        challenge_id: Uuid,
+    ) -> Result<(bool, u64)>;
+
+    /// EventWriteup file_url for this user (mode-specific ownership), if any.
+    async fn own_writeup_file_url(
+        &self,
+        db: &WebDb,
+        event: &events::Model,
+        user: &users::Model,
+    ) -> Result<Option<String>>;
+
+    /// Destroy an Instance the user is allowed to tear down (default: InstanceLifecycle by user_id).
+    async fn destroy_instance(&self, ctx: &EventContext, instance_id: Uuid) -> Result<()> {
+        common_destroy(ctx, instance_id).await
+    }
+}
+
+async fn common_destroy(ctx: &EventContext, instance_id: Uuid) -> Result<()> {
+    crate::strategies::event::common::destroy_instance(&ctx.db, &ctx.docker, instance_id, &ctx.user)
+        .await
 }
 
 // 让所有 EventStrategy 都自动实现扩展 trait

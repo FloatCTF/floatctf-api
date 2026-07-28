@@ -1,13 +1,20 @@
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
+
 use crate::{
     api::prelude::*,
+    db::WebDb,
     entity::{
-        sea_orm_active_enums::InstanceStatus,
-        {
-            challenges, event_challenge_solves, event_challenges, event_instances,
-            event_team_members, event_teams, instances,
-        },
+        challenges, event_challenge_solves, event_challenges, event_instances, event_team_members,
+        event_teams, event_writeup, events, instances, sea_orm_active_enums::InstanceStatus, users,
     },
-    strategies::event::{EventStrategy, common, trait_def::*},
+    strategies::event::{
+        jeopardy_core::{self, SolveSubject},
+        scoreboard::{ChallengeScoreboard, ScoreboardItem},
+        trait_def::*,
+        trend::{TrendItem, TrendPoint},
+    },
 };
 
 pub struct JeopardyTeamStrategy;
@@ -17,107 +24,8 @@ impl EventStrategy for JeopardyTeamStrategy {
     async fn submit(&self, ctx: &EventContext, sfr: SubmitFlagRequest) -> Result<()> {
         self.should_user_joined(ctx).await?;
         self.should_ongoing(ctx)?;
-
-        let db = ctx.db.get_ref();
-        // guard
         let instance_id = sfr.instance_id.ok_or(anyhow!("no instance_id"))?;
-
-        // get team_members
-        let team_member = event_team_members::Entity::find()
-            .filter(
-                event_team_members::Column::EventId
-                    .eq(ctx.event.id)
-                    .and(event_team_members::Column::UserId.eq(ctx.user.id)),
-            )
-            .one(db)
-            .await?
-            .ok_or_else(|| anyhow!("you are not in any team"))?;
-
-        //  get challenge & instance
-        let instance = instances::Entity::find_by_id(instance_id)
-            .filter(instances::Column::Status.eq(InstanceStatus::Running))
-            .one(db)
-            .await?
-            .ok_or(anyhow!("no instance"))?;
-
-        let challenge = challenges::Entity::find_by_id(instance.challenge_id.ok_or(anyhow!(
-            "Instance has no challenge_id: {}",
-            instance.id.to_string()
-        ))?)
-        .one(db)
-        .await?
-        .ok_or(anyhow!("no challenge"))?;
-
-        // check flag
-        if sfr.flag != instance.flag {
-            return Err(anyhow!("flag is not correct"));
-        }
-
-        //  check solved?
-        if let Some(_old_challenge_solve) = event_challenge_solves::Entity::find()
-            .filter(
-                event_challenge_solves::Column::EventId
-                    .eq(ctx.event.id)
-                    .and(event_challenge_solves::Column::ChallengeId.eq(challenge.id))
-                    .and(event_challenge_solves::Column::TeamId.eq(team_member.team_id)),
-            )
-            .one(db)
-            .await?
-        {
-            return Ok(()); // Already solved, nothing to do
-        }
-
-        //  add points
-        let event_challenge = event_challenges::Entity::find_by_id((ctx.event.id, challenge.id))
-            .one(db)
-            .await?
-            .ok_or_else(|| anyhow!("no event_challenge"))?;
-
-        let solved_count = event_challenge_solves::Entity::find()
-            .filter(
-                event_challenge_solves::Column::EventId
-                    .eq(ctx.event.id)
-                    .and(event_challenge_solves::Column::ChallengeId.eq(challenge.id)),
-            )
-            .count(db)
-            .await?;
-
-        let current_points =
-            common::calculate_next_dynamic_score(db, event_challenge.points, solved_count)
-                .await
-                .map_err(|e| anyhow!("calculate_next_dynamic_score error: {}", e))?;
-
-        let event_team = event_teams::Entity::find_by_id(team_member.team_id)
-            .one(db)
-            .await?
-            .ok_or_else(|| anyhow!("no event_team"))?;
-        // banned?
-        if event_team.banned {
-            return Err(anyhow!("you are banned"));
-        }
-
-        // update points
-        let new_points = event_team.points + current_points;
-        let mut m_event_team = event_team.into_active_model();
-        m_event_team.points = Set(new_points);
-        m_event_team.update(db).await?;
-
-        // solved success!
-        event_challenge_solves::ActiveModel {
-            event_id: Set(ctx.event.id),
-            challenge_id: Set(challenge.id),
-            team_id: Set(Some(team_member.team_id)),
-            user_id: Set(ctx.user.id),
-            bonus_points: Set(current_points),
-            ..Default::default()
-        }
-        .insert(db)
-        .await?;
-
-        // destroy instance
-        common::destroy_instance(&ctx.db, &ctx.docker, instance_id, &ctx.user).await?;
-
-        Ok(())
+        jeopardy_core::jeopardy_submit(ctx, instance_id, &sfr.flag, SolveSubject::Team).await
     }
 
     async fn get_instance_by_challenge_id(
@@ -148,7 +56,6 @@ impl EventStrategy for JeopardyTeamStrategy {
             .filter(
                 instances::Column::Status
                     .eq(InstanceStatus::Running)
-                    .and(instances::Column::Ref.eq("JeopardyTeam"))
                     .and(instances::Column::ChallengeId.eq(challenge_id)),
             )
             .one(ctx.db.get_ref())
@@ -162,41 +69,42 @@ impl EventStrategy for JeopardyTeamStrategy {
         self.should_user_joined(ctx).await?;
         self.should_ongoing_or_ended(ctx)?;
 
-        let db = ctx.db.get_ref();
-
         let team_member = event_team_members::Entity::find()
             .filter(event_team_members::Column::EventId.eq(ctx.event.id))
             .filter(event_team_members::Column::UserId.eq(ctx.user.id))
-            .one(db)
+            .one(ctx.db.get_ref())
             .await?
             .ok_or(UniError::NotFound("you are not in any team".into()))?;
 
         let data = event_instances::Entity::find()
             .filter(event_instances::Column::EventId.eq(ctx.event.id))
             .filter(event_instances::Column::TeamId.eq(team_member.team_id))
-            // 联结 instances 表
             .find_also_related(instances::Entity)
-            .filter(instances::Column::Status.eq(InstanceStatus::Running))
-            .filter(instances::Column::Ref.eq("JeopardyTeam"))
-            // 注意：如果 Challenge 是 Instance 的关联表，
-            // 需要确保 instances::Entity 的 Relation 里有 Challenge
-            .join(JoinType::LeftJoin, instances::Relation::Challenges.def())
-            .select_also(challenges::Entity)
-            .all(db)
+            .all(ctx.db.get_ref())
             .await?;
 
-        // 👇 把结果组装成 EventInstance
-        let instances: Vec<EventInstanceResult> = data
-            .into_iter()
-            .map(
-                |(_event_instance, instance, challenge)| EventInstanceResult {
-                    instance: instance.unwrap(),
-                    challenge_name: challenge.map(|c| c.name).unwrap_or_default(),
-                    nickname: "team_".to_string(), // 团队赛没有用户昵称 TODO: 这里应该是团队名称
-                },
-            )
-            .collect();
-
+        let mut instances = Vec::new();
+        for (_ei, inst_opt) in data {
+            if let Some(instance) = inst_opt {
+                if instance.status != InstanceStatus::Running {
+                    continue;
+                }
+                let challenge_name = if let Some(cid) = instance.challenge_id {
+                    challenges::Entity::find_by_id(cid)
+                        .one(ctx.db.get_ref())
+                        .await?
+                        .map(|c| c.name)
+                        .unwrap_or_default()
+                } else {
+                    String::new()
+                };
+                instances.push(EventInstanceResult {
+                    instance,
+                    challenge_name,
+                    nickname: "team_".to_string(),
+                });
+            }
+        }
         Ok(instances)
     }
 
@@ -207,109 +115,199 @@ impl EventStrategy for JeopardyTeamStrategy {
     ) -> Result<instances::Model> {
         self.should_user_joined(ctx).await?;
         self.should_ongoing(ctx)?;
+        jeopardy_core::jeopardy_launch(ctx, challenge_id, SolveSubject::Team).await
+    }
 
-        let db = ctx.db.get_ref();
-        let user = ctx.user.clone();
-        let event_id = ctx.event.id;
+    async fn get_scoreboard(
+        &self,
+        db: &WebDb,
+        event: &events::Model,
+    ) -> Result<Vec<ScoreboardItem>> {
+        let event_id = event.id;
 
-        let (team_id, team_member_count) = {
-            let team_member = event_team_members::Entity::find()
-                .filter(
-                    event_team_members::Column::EventId
-                        .eq(event_id)
-                        .and(event_team_members::Column::UserId.eq(user.id)),
-                )
-                .one(db)
-                .await?
-                .ok_or(UniError::NotFound("you are not in any team".into()))?;
-
-            let team_member_count = event_team_members::Entity::find()
-                .filter(event_team_members::Column::TeamId.eq(team_member.team_id))
-                .count(db)
-                .await?;
-
-            (team_member.team_id, team_member_count)
-        };
-
-        // team_members * 2
-        let running_instances_count = event_instances::Entity::find()
-            .filter(
-                event_instances::Column::EventId
-                    .eq(event_id)
-                    .and(event_instances::Column::UserId.eq(user.id))
-                    .and(event_instances::Column::TeamId.eq(team_id)),
-            )
-            .join(
-                JoinType::InnerJoin,
-                event_instances::Relation::Instances.def(),
-            )
-            .filter(
-                instances::Column::Status
-                    .eq(InstanceStatus::Running)
-                    .and(instances::Column::Ref.eq("JeopardyTeam")),
-            )
-            .count(db)
+        let event_challenges = event_challenges::Entity::find()
+            .filter(event_challenges::Column::EventId.eq(event_id))
+            .filter(event_challenges::Column::Hidden.eq(false))
+            .all(db.get_ref())
             .await?;
 
-        let max_instances_per_user = team_member_count * 2;
+        let challenge_ids: Vec<Uuid> = event_challenges.iter().map(|ec| ec.challenge_id).collect();
 
-        if running_instances_count >= max_instances_per_user {
-            return Err(anyhow!(
-                "you can only launch {} instances at the same time in JeopardyTeam mode",
-                max_instances_per_user
-            ));
-        }
+        let challenges = challenges::Entity::find()
+            .filter(challenges::Column::Id.is_in(challenge_ids.clone()))
+            .all(db.get_ref())
+            .await?;
+        let challenge_map: HashMap<Uuid, challenges::Model> =
+            challenges.into_iter().map(|c| (c.id, c)).collect();
 
-        let running_instance = event_instances::Entity::find()
-            .filter(
-                event_instances::Column::EventId
-                    .eq(event_id)
-                    .and(event_instances::Column::TeamId.eq(team_id)),
-            )
-            .find_also_related(instances::Entity)
-            .filter(
-                instances::Column::Status
-                    .eq(InstanceStatus::Running)
-                    .and(instances::Column::ChallengeId.eq(challenge_id)),
-            )
-            .one(db)
+        let event_teams = event_teams::Entity::find()
+            .filter(event_teams::Column::EventId.eq(event_id))
+            .all(db.get_ref())
             .await?;
 
-        if let Some((_, Some(instance))) = running_instance {
-            return Ok(instance);
+        let solves = event_challenge_solves::Entity::find()
+            .filter(event_challenge_solves::Column::EventId.eq(event_id))
+            .order_by_asc(event_challenge_solves::Column::ChallengeId)
+            .order_by_asc(event_challenge_solves::Column::CreatedAt)
+            .all(db.get_ref())
+            .await?;
+
+        let mut team_solved: HashSet<(Uuid, Uuid)> = HashSet::new();
+        let mut solve_order: HashMap<(Uuid, Uuid), u64> = HashMap::new();
+        let mut total_solved_per_chal: HashMap<Uuid, u64> = HashMap::new();
+
+        for s in solves {
+            team_solved.insert((s.team_id.unwrap(), s.challenge_id));
+            let entry = total_solved_per_chal.entry(s.challenge_id).or_insert(0);
+            *entry += 1;
+            solve_order
+                .entry((s.team_id.unwrap(), s.challenge_id))
+                .or_insert(*entry);
         }
 
-        let identifier = {
-            let event_id_prefix = common::get_uuid_prefix(&event_id);
-            let team_id_prefix = common::get_uuid_prefix(&team_id);
-            let challenge_id_prefix = common::get_uuid_prefix(&challenge_id);
-            format!(
-                "JT-{}-{}-{}",
-                event_id_prefix, team_id_prefix, challenge_id_prefix
-            )
-        };
+        let mut scoreboard = Vec::new();
+        for (no, event_team) in event_teams.iter().enumerate() {
+            let mut challenges = Vec::new();
+            for ec in event_challenges.iter() {
+                let solved = team_solved.contains(&(event_team.id, ec.challenge_id));
+                let order_for_user = solve_order
+                    .get(&(event_team.id, ec.challenge_id))
+                    .cloned()
+                    .unwrap_or(0);
+                let challenge = challenge_map
+                    .get(&ec.challenge_id)
+                    .ok_or(anyhow!("challenge not found"))?;
+                challenges.push(ChallengeScoreboard {
+                    name: challenge.name.clone(),
+                    solved,
+                    solved_no: order_for_user,
+                });
+            }
+            let solved_count = challenges.iter().filter(|c| c.solved).count() as u64;
+            scoreboard.push(ScoreboardItem {
+                id: event_team.id,
+                no: no as u64 + 1,
+                name: event_team.name.clone(),
+                avatar: None,
+                score: event_team.points,
+                solved_count,
+                challenges,
+            });
+        }
+        Ok(scoreboard)
+    }
 
-        let res_instance = common::launch_instance(
-            &ctx.db,
-            &ctx.docker,
+    async fn get_trend(&self, db: &WebDb, event: &events::Model) -> Result<Vec<TrendItem>> {
+        let event_id = event.id;
+        let solves = event_challenge_solves::Entity::find()
+            .filter(event_challenge_solves::Column::EventId.eq(event_id))
+            .order_by_asc(event_challenge_solves::Column::CreatedAt)
+            .all(db.get_ref())
+            .await?;
+
+        let challenge_ids: Vec<Uuid> = solves.iter().map(|s| s.challenge_id).collect();
+        let challenges_map: HashMap<Uuid, challenges::Model> = challenges::Entity::find()
+            .filter(challenges::Column::Id.is_in(challenge_ids))
+            .all(db.get_ref())
+            .await?
+            .into_iter()
+            .map(|c| (c.id, c))
+            .collect();
+
+        let team_ids: Vec<Uuid> = solves.iter().filter_map(|s| s.team_id).collect();
+        let teams_map: HashMap<Uuid, event_teams::Model> = event_teams::Entity::find()
+            .filter(event_teams::Column::Id.is_in(team_ids))
+            .all(db.get_ref())
+            .await?
+            .into_iter()
+            .map(|t| (t.id, t))
+            .collect();
+
+        let mut team_solves_map: HashMap<Uuid, Vec<event_challenge_solves::Model>> = HashMap::new();
+        for solve in solves {
+            if let Some(tid) = solve.team_id {
+                team_solves_map.entry(tid).or_default().push(solve);
+            }
+        }
+
+        let mut all_times = BTreeSet::new();
+        for solves in team_solves_map.values() {
+            for s in solves {
+                all_times.insert(s.created_at);
+            }
+        }
+
+        let mut team_scores: HashMap<Uuid, f64> = HashMap::new();
+        let mut trend_items_map: HashMap<Uuid, Vec<TrendPoint>> = HashMap::new();
+
+        for &time in &all_times {
+            for (&team_id, solves) in &team_solves_map {
+                let score = team_scores.entry(team_id).or_insert(0.0);
+                for solve in solves.iter().filter(|s| s.created_at == time) {
+                    *score += solve.bonus_points;
+                }
+                let name = solves
+                    .iter()
+                    .find(|s| s.created_at == time)
+                    .and_then(|s| challenges_map.get(&s.challenge_id))
+                    .map(|c| c.name.clone())
+                    .unwrap_or_default();
+                trend_items_map
+                    .entry(team_id)
+                    .or_default()
+                    .push(TrendPoint {
+                        name,
+                        score: *score,
+                        time,
+                    });
+            }
+        }
+
+        Ok(team_scores
+            .keys()
+            .map(|team_id| TrendItem {
+                name: teams_map.get(team_id).unwrap().name.clone(),
+                points: trend_items_map.get(team_id).unwrap().clone(),
+            })
+            .collect())
+    }
+
+    async fn challenge_solve_status(
+        &self,
+        db: &WebDb,
+        event: &events::Model,
+        user: &users::Model,
+        challenge_id: Uuid,
+    ) -> Result<(bool, u64)> {
+        jeopardy_core::challenge_solve_status(
+            db.get_ref(),
+            event.id,
             challenge_id,
-            identifier,
             user.id,
-            "JeopardyTeam".into(),
-            ctx.event.flag_prefix.clone(),
+            SolveSubject::Team,
         )
         .await
-        .map_err(|e| anyhow!(e))?;
+    }
 
-        let new_event_instance = event_instances::ActiveModel {
-            event_id: Set(event_id),
-            user_id: Set(user.id),
-            instance_id: Set(res_instance.id),
-            team_id: Set(Some(team_id)),
-            ..Default::default()
-        };
-        new_event_instance.insert(db).await?;
+    async fn own_writeup_file_url(
+        &self,
+        db: &WebDb,
+        event: &events::Model,
+        user: &users::Model,
+    ) -> Result<Option<String>> {
+        let team_id = event_team_members::Entity::find()
+            .filter(event_team_members::Column::UserId.eq(user.id))
+            .filter(event_team_members::Column::EventId.eq(event.id))
+            .one(db.get_ref())
+            .await?
+            .ok_or(anyhow!("This member has no team!"))?
+            .team_id;
 
-        Ok(res_instance)
+        let wp = event_writeup::Entity::find()
+            .filter(event_writeup::Column::EventId.eq(event.id))
+            .filter(event_writeup::Column::TeamId.eq(team_id))
+            .one(db.get_ref())
+            .await?;
+        Ok(wp.map(|w| w.file_url))
     }
 }

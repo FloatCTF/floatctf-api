@@ -43,6 +43,7 @@ pub async fn submit_flag(
         .docker(ctx.docker)
         .user(user)
         .event(event)
+        .resolve_team()
         .build()
         .await
         .map_err(|e| UniError::CustomError(format!("build event context error: {}", e)))?;

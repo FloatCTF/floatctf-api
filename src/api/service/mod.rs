@@ -12,11 +12,8 @@ mod super_admin;
 mod uploads;
 mod users;
 mod weapons;
-use crate::config::get_setting;
 use actix_web::web::{ServiceConfig, scope};
 pub use events::{__get_scoreboard, __get_trend, ScoreboardItem, TrendItem};
-
-use sea_orm::DbConn;
 
 pub fn config(cfg: &mut ServiceConfig) {
     // POST /api/admin/session
@@ -166,58 +163,5 @@ pub fn config(cfg: &mut ServiceConfig) {
     );
 }
 
-/// 计算下一次动态得分。
-///
-/// 动态得分通常用于 CTF 或竞赛类题目的积分衰减计算。
-/// 分值会随着解题人数的增加而衰减，但不会低于预设的最小百分比。
-///
-/// # 参数
-///
-/// - `base_points`: 题目的基础分值（初始最高分）。
-/// - `solves`: 当前解出题目的总人数。
-///
-/// # 返回
-///
-/// 返回根据当前解题人数计算后的动态分值（不会低于最小分值）。
-///
-/// # 公式
-///
-/// 动态得分的计算公式为：
-///
-/// ```text
-/// min_points + (base_points - min_points) * sqrt(decay / (decay + solves))
-/// ```
-///
-/// 其中：
-/// - `min_points = base_points * event_score_min_percent`
-/// - `decay` 和 `event_score_min_percent` 由系统设置提供。
-///
-///
-/// # 示例
-///
-/// ```rust,ignore
-/// let score = calculate_next_dynamic_score(&db, 500.0, 10).await?;
-/// println!("当前分数: {}", score);
-/// ```
-///
-pub async fn calculate_next_dynamic_score(
-    db: &DbConn,
-    base_points: f64,
-    solves: u64,
-) -> anyhow::Result<f64> {
-    if solves <= 0 {
-        return Ok(base_points);
-    }
-
-    let decay = get_setting(db, "EVENT_SCORE_DECAY").await?.parse::<f64>()?;
-
-    let event_score_min_percent = get_setting(db, "EVENT_SCORE_MIN_PERCENT")
-        .await?
-        .parse::<f64>()?;
-
-    let min_points = base_points * event_score_min_percent;
-
-    let current_points =
-        min_points + (base_points - min_points) * ((decay / (decay + (solves) as f64)).sqrt());
-    Ok(current_points.max(min_points))
-}
+/// DynamicScore loader — single implementation under strategies/event/dynamic_score.
+pub use crate::strategies::event::dynamic_score::calculate_next_dynamic_score;

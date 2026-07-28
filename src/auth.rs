@@ -64,6 +64,47 @@ pub fn validate_jwt(token: String) -> Result<AuthClaims, jsonwebtoken::errors::E
     Ok(token_data.claims)
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn jwt_roundtrip_user_role() {
+        // SAFETY: tests set SECRET for encode/decode
+        unsafe {
+            std::env::set_var("SECRET", "floatctf-test-secret-for-jwt");
+        }
+        let id = Uuid::new_v4();
+        let token = gen_jwt_token(id, Role::User, Some(30)).expect("encode");
+        let claims = validate_jwt(token).expect("decode");
+        assert_eq!(claims.sub, id);
+        assert_eq!(claims.role, Role::User);
+    }
+
+    #[test]
+    fn jwt_roundtrip_super_admin_role() {
+        unsafe {
+            std::env::set_var("SECRET", "floatctf-test-secret-for-jwt");
+        }
+        let id = Uuid::new_v4();
+        let token = gen_jwt_token(id, Role::SuperAdmin, Some(30)).expect("encode");
+        let claims = validate_jwt(token).expect("decode");
+        assert_eq!(claims.sub, id);
+        assert_eq!(claims.role, Role::SuperAdmin);
+    }
+
+    #[test]
+    fn jwt_rejects_tampered_token() {
+        unsafe {
+            std::env::set_var("SECRET", "floatctf-test-secret-for-jwt");
+        }
+        let id = Uuid::new_v4();
+        let mut token = gen_jwt_token(id, Role::User, Some(30)).expect("encode");
+        token.push('x');
+        assert!(validate_jwt(token).is_err());
+    }
+}
+
 pub struct UserJwtGuard(users::Model);
 impl UserJwtGuard {
     pub fn into_inner(self) -> users::Model {

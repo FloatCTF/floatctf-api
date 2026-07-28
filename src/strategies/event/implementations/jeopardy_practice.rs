@@ -1,7 +1,11 @@
 use crate::{
     api::prelude::*,
-    entity::{challenge_solves, challenges, instances, sea_orm_active_enums::InstanceStatus},
-    strategies::event::{common, trait_def::*},
+    db::WebDb,
+    entity::{
+        challenge_solves, challenges, events, instances, sea_orm_active_enums::InstanceStatus,
+        users,
+    },
+    strategies::event::{common, scoreboard::ScoreboardItem, trait_def::*, trend::TrendItem},
 };
 
 pub struct JeopardyPractice;
@@ -41,21 +45,20 @@ impl EventStrategy for JeopardyPractice {
             .await?;
 
         match old_challenge_solve {
-            Some(challenge_solve) => challenge_solve,
+            Some(_) => {}
             None => {
                 challenge_solves::ActiveModel {
-                    event_id: Set(None), // no event_id for practice
+                    event_id: Set(None),
                     challenge_id: Set(challenge.id),
                     user_id: Set(ctx.user.id),
                     ..Default::default()
                 }
                 .insert(db)
-                .await?
+                .await?;
             }
         };
 
         common::destroy_instance(&ctx.db, &ctx.docker, instance_id, &ctx.user).await?;
-
         Ok(())
     }
 
@@ -89,16 +92,13 @@ impl EventStrategy for JeopardyPractice {
             .count(db)
             .await?;
 
-        let max_instances_per_user = 1 as u64;
-
-        if running_instances_count >= max_instances_per_user {
+        if running_instances_count >= 1 {
             return Err(anyhow!(
                 "you can only launch {} instances at the same time in practice mode",
-                max_instances_per_user
+                1
             ));
         }
 
-        // 是否已经有运行中的实例
         if let Some(running_instance) = instances::Entity::find()
             .filter(
                 instances::Column::Status
@@ -112,14 +112,13 @@ impl EventStrategy for JeopardyPractice {
             return Ok(running_instance);
         }
 
-        // 调用公共函数启动实例
         let identifier = {
             let user_id_prefix = common::get_uuid_prefix(&user.id);
             let challenge_id_prefix = common::get_uuid_prefix(&challenge_id);
             format!("JP-{}-{}", user_id_prefix, challenge_id_prefix)
         };
 
-        let res_instance = common::launch_instance(
+        common::launch_instance(
             &ctx.db,
             &ctx.docker,
             challenge_id,
@@ -129,8 +128,37 @@ impl EventStrategy for JeopardyPractice {
             None,
         )
         .await
-        .map_err(|e| anyhow!(e.to_string()))?;
+        .map_err(|e| anyhow!(e.to_string()))
+    }
 
-        Ok(res_instance)
+    async fn get_scoreboard(
+        &self,
+        _db: &WebDb,
+        _event: &events::Model,
+    ) -> Result<Vec<ScoreboardItem>> {
+        Err(anyhow!("event type not supported"))
+    }
+
+    async fn get_trend(&self, _db: &WebDb, _event: &events::Model) -> Result<Vec<TrendItem>> {
+        Err(anyhow!("event type not supported"))
+    }
+
+    async fn challenge_solve_status(
+        &self,
+        _db: &WebDb,
+        _event: &events::Model,
+        _user: &users::Model,
+        _challenge_id: Uuid,
+    ) -> Result<(bool, u64)> {
+        Err(anyhow!("event type not supported"))
+    }
+
+    async fn own_writeup_file_url(
+        &self,
+        _db: &WebDb,
+        _event: &events::Model,
+        _user: &users::Model,
+    ) -> Result<Option<String>> {
+        Ok(None)
     }
 }

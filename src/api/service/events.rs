@@ -17,7 +17,7 @@ use crate::{
     strategies::event,
 };
 use chrono::{DateTime, FixedOffset};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct EventTeamMemberResult {
@@ -220,69 +220,11 @@ pub async fn get_event_challenges(
                 .count(ctx.db.get_ref())
                 .await?;
 
-            let (solved, solved_no) = {
-                match event.r#type {
-                    EventType::JeopardySingle => {
-                        let user_solve =
-                            event_challenge_solves::Entity::find_by_id((*id, c.id, user.id))
-                                .one(ctx.db.get_ref())
-                                .await?;
-
-                        let mut solved_no = 0;
-                        let solved = user_solve.is_some();
-
-                        if let Some(us) = user_solve {
-                            // 统计比用户早的提交数量
-                            let before_count = event_challenge_solves::Entity::find()
-                                .filter(event_challenge_solves::Column::EventId.eq(*id))
-                                .filter(event_challenge_solves::Column::ChallengeId.eq(c.id))
-                                .filter(event_challenge_solves::Column::CreatedAt.lt(us.created_at))
-                                .count(ctx.db.get_ref())
-                                .await?;
-
-                            solved_no = before_count + 1;
-                        }
-                        (solved, solved_no)
-                    }
-                    EventType::JeopardyTeam => {
-                        let team_member = event_team_members::Entity::find()
-                            .filter(event_team_members::Column::EventId.eq(*id))
-                            .filter(event_team_members::Column::UserId.eq(user.id))
-                            .one(ctx.db.get_ref())
-                            .await?
-                            .ok_or(UniError::NotFound("you are not in any team".into()))?;
-
-                        let team_solve = event_challenge_solves::Entity::find()
-                            .filter(event_challenge_solves::Column::EventId.eq(*id))
-                            .filter(event_challenge_solves::Column::ChallengeId.eq(c.id))
-                            .filter(event_challenge_solves::Column::TeamId.eq(team_member.team_id))
-                            .one(ctx.db.get_ref())
-                            .await?;
-
-                        let mut solved_no = 0;
-                        let solved = team_solve.is_some();
-
-                        if let Some(ts) = team_solve {
-                            // 统计比用户早的提交数量
-                            let before_count = event_challenge_solves::Entity::find()
-                                .filter(event_challenge_solves::Column::EventId.eq(*id))
-                                .filter(event_challenge_solves::Column::ChallengeId.eq(c.id))
-                                .filter(event_challenge_solves::Column::CreatedAt.lt(ts.created_at))
-                                .count(ctx.db.get_ref())
-                                .await?;
-
-                            solved_no = before_count + 1;
-                        }
-
-                        (solved, solved_no)
-                    }
-                    _ => {
-                        return UniError::CustomError("event type not supported".to_string())
-                            .into();
-                    }
-                }
-            };
-            // 查用户是否解出 & 解题记录
+            let strategy = event::EventStrategyFactory::create(&event.r#type);
+            let (solved, solved_no) = strategy
+                .challenge_solve_status(&ctx.db, &event, &user, c.id)
+                .await
+                .map_err(|e| UniError::CustomError(format!("{}", e)))?;
 
             let current_points =
                 calculate_next_dynamic_score(&ctx.db, event_challenge.points, solved_count)
@@ -677,234 +619,35 @@ pub async fn leave_event(user: UserJwtGuard, ctx: ReqCtx, id: Path<Uuid>) -> Uni
     UniResponse::ok(event_user.into()).into()
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-pub struct ChallengeScoreboard {
-    pub name: String,
-    pub solved: bool,
-    pub solved_no: u64,
-}
-#[derive(Debug, Serialize, Deserialize)]
-pub struct ScoreboardItem {
-    pub id: Uuid,
-    pub no: u64,
-    pub name: String,
-    pub avatar: Option<String>,
-    pub score: f64,
-    pub solved_count: u64,
-    pub challenges: Vec<ChallengeScoreboard>,
-}
+// Projection types live on the EventStrategy surface; re-export for HTTP layer.
+pub use crate::strategies::event::{ScoreboardItem, TrendItem, TrendPoint};
+
+/// Thin adapter: load Event → EventStrategyFactory → get_scoreboard.
 pub async fn __get_scoreboard(db: WebDb, event_id: Uuid) -> anyhow::Result<Vec<ScoreboardItem>> {
     let event = events::Entity::find_by_id(event_id)
         .one(db.get_ref())
         .await?
         .ok_or(UniError::NotFound("event not found".to_string()))?;
 
-    match event.r#type {
-        EventType::JeopardySingle => {
-            // 1. 获取 event_challenges
-            let event_challenges = event_challenges::Entity::find()
-                .filter(event_challenges::Column::EventId.eq(event_id))
-                .filter(event_challenges::Column::Hidden.eq(false))
-                .all(db.get_ref())
-                .await?;
+    let strategy = event::EventStrategyFactory::create(&event.r#type);
+    strategy
+        .get_scoreboard(&db, &event)
+        .await
+        .map_err(|e| UniError::CustomError(format!("{}", e)).into())
+}
 
-            // 提前拿到 challenge_ids
-            let challenge_ids: Vec<Uuid> =
-                event_challenges.iter().map(|ec| ec.challenge_id).collect();
+/// Thin adapter: load Event → strategy.get_trend.
+pub async fn __get_trend(db: WebDb, event_id: Uuid) -> anyhow::Result<Vec<TrendItem>> {
+    let event = events::Entity::find_by_id(event_id)
+        .one(db.get_ref())
+        .await?
+        .ok_or(UniError::NotFound("event not found".to_string()))?;
 
-            // 2. 获取所有 challenges
-            let challenges = challenges::Entity::find()
-                .filter(challenges::Column::Id.is_in(challenge_ids.clone()))
-                .all(db.get_ref())
-                .await?;
-            let challenge_map: HashMap<Uuid, challenges::Model> =
-                challenges.into_iter().map(|c| (c.id, c)).collect();
-
-            // 3. 获取所有 event_users
-            // banned
-            let event_users = event_users::Entity::find()
-                .filter(event_users::Column::EventId.eq(event_id))
-                .filter(event_users::Column::Banned.eq(false))
-                .order_by_desc(event_users::Column::Points)
-                .all(db.get_ref())
-                .await?;
-            let user_ids: Vec<Uuid> = event_users.iter().map(|eu| eu.user_id).collect();
-
-            // 4. 获取所有 users
-            let users = users::Entity::find()
-                .filter(users::Column::Id.is_in(user_ids.clone()))
-                .all(db.get_ref())
-                .await?;
-
-            let user_map: HashMap<Uuid, users::Model> =
-                users.into_iter().map(|u| (u.id, u)).collect();
-
-            // 5. 获取所有 solves（按 challenge_id + created_at 排序）
-            let solves = event_challenge_solves::Entity::find()
-                .filter(event_challenge_solves::Column::EventId.eq(event_id))
-                .order_by_asc(event_challenge_solves::Column::ChallengeId)
-                .order_by_asc(event_challenge_solves::Column::CreatedAt)
-                .all(db.get_ref())
-                .await?;
-
-            // 这些结构：
-            // user_solved 用来判断某用户是否解出某题
-            // total_solved_per_chal 记录每题总解出人数
-            // solve_order 为 (user_id, challenge_id) 记录该用户解出该题的"名次"（从 1 开始）
-            let mut user_solved: HashSet<(Uuid, Uuid)> = HashSet::new();
-            let mut total_solved_per_chal: HashMap<Uuid, u64> = HashMap::new();
-            let mut solve_order: HashMap<(Uuid, Uuid), u64> = HashMap::new();
-
-            for s in solves {
-                user_solved.insert((s.user_id, s.challenge_id));
-                let entry = total_solved_per_chal.entry(s.challenge_id).or_insert(0);
-                *entry += 1;
-                // 仅在首次遇到该用户对这道题的解时记录名次（防重）
-                solve_order
-                    .entry((s.user_id, s.challenge_id))
-                    .or_insert(*entry);
-            }
-
-            // 6. 拼装 scoreboard
-            let mut scoreboard = Vec::new();
-            for (no, event_user) in event_users.iter().enumerate() {
-                let user = user_map
-                    .get(&event_user.user_id)
-                    .ok_or(UniError::NotFound("user not found".to_string()))?;
-
-                let mut challenges = Vec::new();
-
-                for ec in event_challenges.iter() {
-                    let solved = user_solved.contains(&(event_user.user_id, ec.challenge_id));
-                    // 每题总解出人数（如果你也想展示的话）
-                    let _total_for_chal = total_solved_per_chal
-                        .get(&ec.challenge_id)
-                        .cloned()
-                        .unwrap_or(0);
-                    // 该用户对这题的解题名次（第几个解出）
-                    let order_for_user = solve_order
-                        .get(&(event_user.user_id, ec.challenge_id))
-                        .cloned()
-                        .unwrap_or(0);
-
-                    let challenge = challenge_map
-                        .get(&ec.challenge_id)
-                        .ok_or(UniError::NotFound("challenge not found".to_string()))?;
-
-                    challenges.push(ChallengeScoreboard {
-                        name: challenge.name.clone(),
-                        solved,
-                        solved_no: order_for_user, // ← 现在是"第几个解出"
-                    });
-                }
-
-                let solved_count = challenges.iter().filter(|c| c.solved).count() as u64;
-
-                scoreboard.push(ScoreboardItem {
-                    id: user.id,
-                    no: no as u64 + 1,
-                    name: user.nickname.clone(),
-                    avatar: user.avatar.clone(),
-                    score: event_user.points,
-                    solved_count,
-                    challenges,
-                });
-            }
-
-            Ok(scoreboard)
-        }
-        EventType::JeopardyTeam => {
-            // 1. 获取 event_challenges
-            let event_challenges = event_challenges::Entity::find()
-                .filter(event_challenges::Column::EventId.eq(event_id))
-                .filter(event_challenges::Column::Hidden.eq(false))
-                .all(db.get_ref())
-                .await?;
-
-            // 提前拿到 challenge_ids
-            let challenge_ids: Vec<Uuid> =
-                event_challenges.iter().map(|ec| ec.challenge_id).collect();
-
-            // 2. 获取所有 challenges
-            let challenges = challenges::Entity::find()
-                .filter(challenges::Column::Id.is_in(challenge_ids.clone()))
-                .all(db.get_ref())
-                .await?;
-            let challenge_map: HashMap<Uuid, challenges::Model> =
-                challenges.into_iter().map(|c| (c.id, c)).collect();
-
-            let event_teams = event_teams::Entity::find()
-                .filter(event_teams::Column::EventId.eq(event_id))
-                .all(db.get_ref())
-                .await?;
-
-            let solves = event_challenge_solves::Entity::find()
-                .filter(event_challenge_solves::Column::EventId.eq(event_id))
-                .order_by_asc(event_challenge_solves::Column::ChallengeId)
-                .order_by_asc(event_challenge_solves::Column::CreatedAt)
-                .all(db.get_ref())
-                .await?;
-
-            let mut team_solved: HashSet<(Uuid, Uuid)> = HashSet::new();
-            let mut total_solved_per_chal: HashMap<Uuid, u64> = HashMap::new();
-            let mut solve_order: HashMap<(Uuid, Uuid), u64> = HashMap::new();
-
-            for s in solves {
-                team_solved.insert((s.team_id.unwrap(), s.challenge_id));
-                let entry = total_solved_per_chal.entry(s.challenge_id).or_insert(0);
-                *entry += 1;
-                // 仅在首次遇到该用户对这道题的解时记录名次（防重）
-                solve_order
-                    .entry((s.team_id.unwrap(), s.challenge_id))
-                    .or_insert(*entry);
-            }
-
-            let mut scoreboard = Vec::new();
-            for (no, event_team) in event_teams.iter().enumerate() {
-                let mut challenges = Vec::new();
-
-                for ec in event_challenges.iter() {
-                    let solved = team_solved.contains(&(event_team.id, ec.challenge_id));
-                    // 每题总解出人数（如果你也想展示的话）
-                    let _total_for_chal = total_solved_per_chal
-                        .get(&ec.challenge_id)
-                        .cloned()
-                        .unwrap_or(0);
-                    // 该用户对这题的解题名次（第几个解出）
-                    let order_for_user = solve_order
-                        .get(&(event_team.id, ec.challenge_id))
-                        .cloned()
-                        .unwrap_or(0);
-
-                    let challenge = challenge_map
-                        .get(&ec.challenge_id)
-                        .ok_or(UniError::NotFound("challenge not found".to_string()))?;
-
-                    challenges.push(ChallengeScoreboard {
-                        name: challenge.name.clone(),
-                        solved,
-                        solved_no: order_for_user, // ← 现在是"第几个解出"
-                    });
-                }
-
-                let solved_count = challenges.iter().filter(|c| c.solved).count() as u64;
-
-                scoreboard.push(ScoreboardItem {
-                    id: event_team.id,
-                    no: no as u64 + 1,
-                    name: event_team.name.clone(),
-                    avatar: None,
-                    score: event_team.points,
-                    solved_count,
-                    challenges,
-                });
-            }
-
-            Ok(scoreboard)
-        }
-
-        _ => Err(UniError::CustomError("event type not supported".to_string()).into()),
-    }
+    let strategy = event::EventStrategyFactory::create(&event.r#type);
+    strategy
+        .get_trend(&db, &event)
+        .await
+        .map_err(|e| UniError::CustomError(format!("{}", e)).into())
 }
 
 /// GET /api/events/{event_id}/scoreboard
@@ -930,180 +673,6 @@ pub async fn get_scoreboard(
     }
 
     UniResponse::ok(scoreboard.into()).into()
-}
-
-#[derive(Debug, Serialize, Deserialize, Clone)]
-pub struct TrendPoint {
-    pub name: String,
-    pub score: f64, // total score
-    pub time: DateTime<FixedOffset>,
-}
-#[derive(Debug, Serialize, Deserialize, Clone)]
-pub struct TrendItem {
-    pub name: String,
-    pub points: Vec<TrendPoint>,
-}
-pub async fn __get_trend(db: WebDb, event_id: Uuid) -> anyhow::Result<Vec<TrendItem>> {
-    let event = events::Entity::find_by_id(event_id)
-        .one(db.get_ref())
-        .await?
-        .ok_or(UniError::NotFound("event not found".to_string()))?;
-    // --- 获取所有 solves ---
-    let solves = event_challenge_solves::Entity::find()
-        .filter(event_challenge_solves::Column::EventId.eq(event_id))
-        .order_by_asc(event_challenge_solves::Column::CreatedAt)
-        .all(db.get_ref())
-        .await?;
-    // --- 预取题目 ---
-    let challenge_ids: Vec<Uuid> = solves.iter().map(|s| s.challenge_id).collect();
-    let challenges_map: HashMap<Uuid, challenges::Model> = challenges::Entity::find()
-        .filter(challenges::Column::Id.is_in(challenge_ids))
-        .all(db.get_ref())
-        .await?
-        .into_iter()
-        .map(|c| (c.id, c))
-        .collect();
-
-    match event.r#type {
-        EventType::JeopardySingle => {
-            // --- 预取用户 ---
-            let user_ids: Vec<Uuid> = solves.iter().map(|s| s.user_id).collect();
-            let users_map: HashMap<Uuid, users::Model> = users::Entity::find()
-                .filter(users::Column::Id.is_in(user_ids.clone()))
-                .all(db.get_ref())
-                .await?
-                .into_iter()
-                .map(|u| (u.id, u))
-                .collect();
-            // --- 按 user_id 分组 ---
-            let mut user_solves_map: HashMap<Uuid, Vec<event_challenge_solves::Model>> =
-                HashMap::new();
-            for solve in solves {
-                user_solves_map
-                    .entry(solve.user_id)
-                    .or_default()
-                    .push(solve);
-            }
-
-            // --- 收集所有时间点 ---
-            let mut all_times = BTreeSet::new(); // 按升序排序
-            for solves in user_solves_map.values() {
-                for s in solves {
-                    all_times.insert(s.created_at);
-                }
-            }
-            // --- 为每个用户生成趋势点 ---
-            let mut user_scores: HashMap<Uuid, f64> = HashMap::new();
-            let mut trend_items_map: HashMap<Uuid, Vec<TrendPoint>> = HashMap::new();
-
-            for &time in &all_times {
-                for (&user_id, solves) in &user_solves_map {
-                    let score = user_scores.entry(user_id).or_insert(0.0);
-
-                    // 当前时间点有 solve 就累加
-                    for solve in solves.iter().filter(|s| s.created_at == time) {
-                        *score += solve.bonus_points;
-                    }
-
-                    let name = solves
-                        .iter()
-                        .find(|s| s.created_at == time)
-                        .and_then(|s| challenges_map.get(&s.challenge_id))
-                        .map(|c| c.name.clone())
-                        .unwrap_or_else(|| "".to_string());
-
-                    trend_items_map
-                        .entry(user_id)
-                        .or_default()
-                        .push(TrendPoint {
-                            name,
-                            score: *score,
-                            time,
-                        });
-                }
-            }
-
-            // --- 转成 Vec<TrendItem> ---
-            let trend_items: Vec<TrendItem> = user_scores
-                .keys()
-                .map(|user_id| TrendItem {
-                    name: users_map.get(user_id).unwrap().nickname.clone(),
-                    points: trend_items_map.get(user_id).unwrap().clone(),
-                })
-                .collect();
-            Ok(trend_items)
-        }
-        EventType::JeopardyTeam => {
-            // TODO: 团队赛趋势图
-            let team_ids = solves
-                .iter()
-                .map(|s| s.team_id.unwrap())
-                .collect::<Vec<Uuid>>();
-            let teams_map: HashMap<Uuid, event_teams::Model> = event_teams::Entity::find()
-                .filter(event_teams::Column::Id.is_in(team_ids))
-                .all(db.get_ref())
-                .await?
-                .into_iter()
-                .map(|t| (t.id, t))
-                .collect();
-            let mut team_solves_map: HashMap<Uuid, Vec<event_challenge_solves::Model>> =
-                HashMap::new();
-            for solve in solves {
-                team_solves_map
-                    .entry(solve.team_id.unwrap())
-                    .or_default()
-                    .push(solve);
-            }
-
-            let mut all_times = BTreeSet::new(); // 按升序排序
-            for solves in team_solves_map.values() {
-                for s in solves {
-                    all_times.insert(s.created_at);
-                }
-            }
-
-            let mut team_scores: HashMap<Uuid, f64> = HashMap::new();
-            let mut trend_items_map: HashMap<Uuid, Vec<TrendPoint>> = HashMap::new();
-
-            for &time in &all_times {
-                for (&team_id, solves) in &team_solves_map {
-                    let score = team_scores.entry(team_id).or_insert(0.0);
-
-                    // 当前时间点有 solve 就累加
-                    for solve in solves.iter().filter(|s| s.created_at == time) {
-                        *score += solve.bonus_points;
-                    }
-
-                    let name = solves
-                        .iter()
-                        .find(|s| s.created_at == time)
-                        .and_then(|s| challenges_map.get(&s.challenge_id))
-                        .map(|c| c.name.clone())
-                        .unwrap_or_else(|| "".to_string());
-
-                    trend_items_map
-                        .entry(team_id)
-                        .or_default()
-                        .push(TrendPoint {
-                            name,
-                            score: *score,
-                            time,
-                        });
-                }
-            }
-
-            let trend_items: Vec<TrendItem> = team_scores
-                .keys()
-                .map(|team_id| TrendItem {
-                    name: teams_map.get(team_id).unwrap().name.clone(),
-                    points: trend_items_map.get(team_id).unwrap().clone(),
-                })
-                .collect();
-            Ok(trend_items)
-        }
-
-        _ => Err(UniError::CustomError("event type not supported".to_string()).into()),
-    }
 }
 
 /// GET /api/events/{event_id}/trend
@@ -1148,49 +717,12 @@ pub async fn get_own_wp(
         .await?
         .ok_or(UniError::NotFound(format!("event {} not found", *event_id)))?;
 
-    let wp = match event.r#type {
-        EventType::JeopardyPractice => None,
-        EventType::JeopardySingle => {
-            let wp = event_writeup::Entity::find()
-                .filter(event_writeup::Column::EventId.eq(*event_id))
-                .filter(event_writeup::Column::UserId.eq(user.id))
-                .one(ctx.db.get_ref())
-                .await?;
-            wp
-        }
-        EventType::JeopardyTeam => {
-            let team_id = event_team_members::Entity::find()
-                .filter(event_team_members::Column::UserId.eq(user.id))
-                .one(ctx.db.get_ref())
-                .await?
-                .ok_or(UniError::CustomError("This member has no team!".into()))?
-                .team_id;
-
-            let wp = event_writeup::Entity::find()
-                .filter(event_writeup::Column::EventId.eq(*event_id))
-                .filter(event_writeup::Column::TeamId.eq(team_id))
-                .one(ctx.db.get_ref())
-                .await?;
-            wp
-        }
-        EventType::AwdTeam => {
-            let team_id = event_team_members::Entity::find()
-                .filter(event_team_members::Column::UserId.eq(user.id))
-                .one(ctx.db.get_ref())
-                .await?
-                .ok_or(UniError::CustomError("This member has no team!".into()))?
-                .team_id;
-
-            let wp = event_writeup::Entity::find()
-                .filter(event_writeup::Column::EventId.eq(*event_id))
-                .filter(event_writeup::Column::TeamId.eq(team_id))
-                .one(ctx.db.get_ref())
-                .await?;
-            wp
-        }
-    };
-
-    let file_url = wp.ok_or(UniError::NotFound("Has no wp".into()))?.file_url;
+    let strategy = event::EventStrategyFactory::create(&event.r#type);
+    let file_url = strategy
+        .own_writeup_file_url(&ctx.db, &event, &user)
+        .await
+        .map_err(|e| UniError::CustomError(format!("{}", e)))?
+        .ok_or(UniError::NotFound("Has no wp".into()))?;
     let signed_url = generate_presigned_download_url(
         ctx.rustfs,
         "floatctf-private",
