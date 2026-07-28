@@ -1,4 +1,7 @@
 //! Scheduler reliability columns (attempt/timeout/lock).
+//!
+//! SQL source: `src/sql/update/01-scheduler-retry.sql` (incremental updates).
+//! Entity must be regenerated with sea-orm-cli after this migration — never hand-edit.
 
 use sea_orm_migration::prelude::*;
 
@@ -10,7 +13,9 @@ impl MigrationTrait for Migration {
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         manager
             .get_connection()
-            .execute_unprepared(include_str!("../../src/sql/awd/07-scheduler-retry.sql"))
+            .execute_unprepared(include_str!(
+                "../../src/sql/update/01-scheduler-retry.sql"
+            ))
             .await?;
         Ok(())
     }

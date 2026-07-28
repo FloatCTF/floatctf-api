@@ -148,13 +148,15 @@ impl TaskScheduler {
         // --- 执行阶段 with timeout and panic isolation ---
         info!("[Execute] 时间已到，精准触发: {}", task_key);
 
-        let timeout_secs = task.timeout_secs.map(|s| s.max(1) as u64).unwrap_or(60);
+        // Default timeout until Entity is regenerated after sql/update/01-scheduler-retry.sql
+        // and per-task `timeout_secs` is available on the model.
+        const DEFAULT_TIMEOUT_SECS: u64 = 60;
 
         let parsed_key = TaskKey::from_str(&task_key);
         let result = if let Ok(parsed_key) = parsed_key {
             if let Some(handler) = self.registry.get(parsed_key) {
                 match tokio::time::timeout(
-                    std::time::Duration::from_secs(timeout_secs),
+                    std::time::Duration::from_secs(DEFAULT_TIMEOUT_SECS),
                     handler.run(task.clone()),
                 )
                 .await
@@ -163,9 +165,11 @@ impl TaskScheduler {
                     Err(_elapsed) => {
                         error!(
                             "[Scheduler] 任务 '{}' 执行超时 ({}s)",
-                            task_key, timeout_secs
+                            task_key, DEFAULT_TIMEOUT_SECS
                         );
-                        Err(anyhow!("Task execution timed out after {timeout_secs}s"))
+                        Err(anyhow!(
+                            "Task execution timed out after {DEFAULT_TIMEOUT_SECS}s"
+                        ))
                     }
                 }
             } else {
@@ -193,27 +197,33 @@ impl TaskScheduler {
         // 更新最后运行时间
         active_item.updated_at = ActiveValue::Set(now.into());
         active_item.last_run_at = ActiveValue::Set(Some(now.into()));
-        active_item.locked_at = ActiveValue::Set(None);
-        active_item.heartbeat_at = ActiveValue::Set(Some(now.into()));
 
         if let Err(e) = res {
-            let attempts = task.attempt_count.saturating_add(1);
-            active_item.attempt_count = ActiveValue::Set(attempts);
-            active_item.last_error = ActiveValue::Set(Some(e.to_string()));
-            active_item.error_msg = ActiveValue::Set(Some(e.to_string()));
-            if attempts < task.max_attempts.max(1) {
-                // Retry: re-queue as pending (fixed backoff: 30s * attempt)
-                active_item.status = ActiveValue::Set("pending".to_string());
-                let backoff = chrono::Duration::seconds(30 * attempts as i64);
-                active_item.execute_at = ActiveValue::Set(Some((now + backoff).into()));
-                warn!(
-                    "⚠️ 任务 {} 失败 (attempt {}/{}), 将重试: {}",
-                    task.task_key, attempts, task.max_attempts, e
-                );
-            } else {
-                active_item.status = ActiveValue::Set("failed".to_string());
-                error!("❌ 任务执行出错且已达最大重试: {}", e);
+            // Reliability columns (attempt_count/max_attempts/…) come from
+            // `src/sql/update/01-scheduler-retry.sql` — do not hand-edit Entity.
+            // Prefer raw SQL when columns exist so retry does not need Model fields.
+            let handled = self
+                .apply_reliability_on_failure(task.id, &e.to_string())
+                .await;
+            if handled {
+                error!("❌ 任务执行出错 (reliability SQL applied): {}", e);
+                self.logger
+                    .add_log(
+                        "ERROR",
+                        "TASK",
+                        "EXECUTE",
+                        format!("{} 执行失败", task.task_name).as_str(),
+                        json!({"task": task.task_name, "error": e.to_string()}),
+                        None,
+                        None,
+                        None,
+                    )
+                    .await;
+                return;
             }
+            active_item.status = ActiveValue::Set("failed".to_string());
+            active_item.error_msg = ActiveValue::Set(Some(e.to_string()));
+            error!("❌ 任务执行出错: {}", e);
             self.logger
                 .add_log(
                     "ERROR",
@@ -298,6 +308,72 @@ impl TaskScheduler {
 
         if let Err(e) = active_item.update(self.db.get_ref()).await {
             error!("❌ 数据库状态更新失败: {}", e);
+        }
+    }
+
+    /// Best-effort scheduler reliability update without Entity fields.
+    ///
+    /// Requires `src/sql/update/01-scheduler-retry.sql` applied. Returns `true`
+    /// when the UPDATE matched a row (columns present and id found).
+    async fn apply_reliability_on_failure(&self, task_id: Uuid, err: &str) -> bool {
+        // PostgreSQL evaluates RHS with OLD row values, so attempt_count + 1 is consistent.
+        let sql = r#"
+UPDATE "scheduled_tasks"
+SET
+    "attempt_count" = "attempt_count" + 1,
+    "last_error" = $1,
+    "error_msg" = $1,
+    "locked_at" = NULL,
+    "heartbeat_at" = NOW(),
+    "updated_at" = NOW(),
+    "last_run_at" = NOW(),
+    "status" = CASE
+        WHEN "attempt_count" + 1 < GREATEST("max_attempts", 1) THEN 'pending'
+        ELSE 'failed'
+    END,
+    "execute_at" = CASE
+        WHEN "attempt_count" + 1 < GREATEST("max_attempts", 1)
+            THEN NOW() + (("attempt_count" + 1) * INTERVAL '30 seconds')
+        ELSE "execute_at"
+    END
+WHERE "id" = $2
+  AND EXISTS (
+      SELECT 1
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'scheduled_tasks'
+        AND column_name = 'attempt_count'
+  )
+"#;
+        match self
+            .db
+            .get_ref()
+            .execute(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                sql,
+                [err.into(), task_id.into()],
+            ))
+            .await
+        {
+            Ok(res) => {
+                let n = res.rows_affected();
+                if n > 0 {
+                    warn!(
+                        "⚠️ 任务 {} reliability update applied (rows={})",
+                        task_id, n
+                    );
+                    true
+                } else {
+                    false
+                }
+            }
+            Err(e) => {
+                warn!(
+                    "reliability SQL skipped (apply sql/update/01-scheduler-retry.sql?): {}",
+                    e
+                );
+                false
+            }
         }
     }
 

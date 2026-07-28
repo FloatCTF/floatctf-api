@@ -41,9 +41,13 @@ rg -n '#\[post\("/awd/events"\)\]' src/awd/api/admin.rs >/dev/null
 rg -n '#\[get\("/awd/events/\{event_id\}/gameboxes"\)\]' src/awd/api/player.rs >/dev/null
 rg -n '#\[post\("/internal/awd/events/' src/awd/api/internal.rs >/dev/null
 
-# Scheduler reliability columns migration registered.
+# Scheduler reliability columns: incremental SQL + migration (not hand-edited Entity).
 rg -n 'm0101_scheduler_retry' migration/src/lib.rs >/dev/null
-test -f src/sql/awd/07-scheduler-retry.sql
+test -f src/sql/update/01-scheduler-retry.sql
+# Entity must not grow hand-edited reliability fields before sea-orm-cli regen.
+if rg -n 'pub attempt_count:' src/entity/scheduled_tasks.rs 2>/dev/null; then
+  echo "WARN: scheduled_tasks entity has attempt_count — confirm it came from sea-orm-cli, not hand edit"
+fi
 
 # Dockerfiles for Flag/Judge exist.
 test -f Dockerfile.awd-flagserver
