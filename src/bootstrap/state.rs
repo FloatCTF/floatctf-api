@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use sea_orm::DatabaseConnection;
 
-use crate::awd::crypto::AwdCrypto;
-use crate::awd::infrastructure::network::AwdNetworkRuntime;
+use crate::modules::event::awd_team::crypto::AwdCrypto;
+use crate::modules::event::awd_team::infrastructure::network::AwdNetworkRuntime;
 use crate::core::AppConfig;
 use crate::infrastructure::audit::AuditService;
 use crate::infrastructure::realtime::EventPublisher;

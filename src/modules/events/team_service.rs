@@ -8,7 +8,7 @@ use sea_orm::{
 };
 use uuid::Uuid;
 
-use crate::awd::{AwdError, AwdResult};
+use crate::modules::event::awd_team::{AwdError, AwdResult};
 use crate::entity::event_team_members;
 
 /// Find user's team for an event.

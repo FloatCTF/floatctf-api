@@ -5,7 +5,7 @@ use fcmc::DockerRuntime;
 use tracing::info;
 
 use crate::{
-    awd::scheduler::{
+    modules::event::awd_team::scheduler::{
         AwdArchiveCleanupHandler, AwdAutoPrecheckHandler, AwdEventStartHandler, AwdRoundEndHandler,
         AwdRoundGraceEndHandler, AwdRoundStartHandler,
     },
@@ -23,7 +23,7 @@ pub async fn build_task_scheduler(
     docker: WebDocker,
     rustfs: WebRustfs,
     logger: LogService,
-    network: Arc<dyn crate::awd::infrastructure::network::AwdNetworkRuntime>,
+    network: Arc<dyn crate::modules::event::awd_team::infrastructure::network::AwdNetworkRuntime>,
 ) -> Result<TaskScheduler> {
     let mut scheduler = TaskScheduler::new(db.clone(), docker.clone(), rustfs.clone(), logger);
 

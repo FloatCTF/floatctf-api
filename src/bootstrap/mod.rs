@@ -14,7 +14,7 @@ use tracing_actix_web::TracingLogger;
 
 use crate::{
     auth,
-    awd::crypto::AwdCrypto,
+    modules::event::awd_team::crypto::AwdCrypto,
     config::seed_default_settings,
     core::AppConfig,
     db,
@@ -92,13 +92,13 @@ pub async fn run() -> std::io::Result<()> {
     let (broadcast_hub, publisher) = crate::infrastructure::realtime::build_realtime_from_env(256);
 
     // AWD host network runtime (shared by HTTP + scheduler).
-    let awd_network: Arc<dyn crate::awd::infrastructure::network::AwdNetworkRuntime> =
+    let awd_network: Arc<dyn crate::modules::event::awd_team::infrastructure::network::AwdNetworkRuntime> =
         match std::env::var("AWD_HOST_NETWORK").as_deref() {
             Ok("1") | Ok("true") | Ok("TRUE") => {
                 info!("AWD_HOST_NETWORK enabled — using HostNetworkRuntime");
-                Arc::new(crate::awd::infrastructure::network::HostNetworkRuntime::new())
+                Arc::new(crate::modules::event::awd_team::infrastructure::network::HostNetworkRuntime::new())
             }
-            _ => Arc::new(crate::awd::infrastructure::network::NoopNetworkRuntime),
+            _ => Arc::new(crate::modules::event::awd_team::infrastructure::network::NoopNetworkRuntime),
         };
 
     // Initialize scheduler
@@ -153,7 +153,7 @@ pub async fn run() -> std::io::Result<()> {
                 e
             );
             web::Data::new(AwdDependencies {
-                crypto: Arc::new(AwdCrypto::new(crate::awd::crypto::AwdSecret::new(vec![
+                crypto: Arc::new(AwdCrypto::new(crate::modules::event::awd_team::crypto::AwdSecret::new(vec![
                     0u8;
                     32
                 ]))),
@@ -207,11 +207,11 @@ pub fn configure_all_routes(cfg: &mut web::ServiceConfig) {
             .configure(crate::api::service_config)
             .service(web::scope("/admin").configure(crate::api::admin_config))
             // AWD player: /api/awd/...
-            .configure(crate::awd::api::player_routes),
+            .configure(crate::modules::event::awd_team::api::player_routes),
     );
 
     // ── AWD internal routes (FlagServer / JudgeServer): /internal/awd/... ──
-    cfg.configure(crate::awd::api::internal_routes);
+    cfg.configure(crate::modules::event::awd_team::api::internal_routes);
 }
 
 /// Configure routes for integration testing (alias for configure_all_routes).

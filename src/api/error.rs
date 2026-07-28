@@ -70,9 +70,9 @@ impl From<DbErr> for UniError {
 }
 
 /// Map AWD domain errors to HTTP-facing UniError (prefer over `CustomError`).
-impl From<crate::awd::AwdError> for UniError {
-    fn from(value: crate::awd::AwdError) -> Self {
-        use crate::awd::AwdError;
+impl From<crate::modules::event::awd_team::AwdError> for UniError {
+    fn from(value: crate::modules::event::awd_team::AwdError) -> Self {
+        use crate::modules::event::awd_team::AwdError;
         match value {
             AwdError::NotFound(m) => UniError::NotFound(m),
             AwdError::Forbidden(_) => UniError::NotEnoughPermission,

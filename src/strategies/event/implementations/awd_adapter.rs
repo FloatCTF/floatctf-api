@@ -1,6 +1,6 @@
 //! Thin AWD adapter for the generic EventStrategy surface.
 //!
-//! WireGuard / Judge / rounds stay in `crate::awd`. Unsupported generic
+//! WireGuard / Judge / rounds stay in `crate::modules::event::awd_team`. Unsupported generic
 //! operations return explicit errors — never `todo!()` / panic.
 
 use crate::{

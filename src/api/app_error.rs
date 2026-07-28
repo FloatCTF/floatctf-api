@@ -12,7 +12,7 @@ use serde_json::json;
 use thiserror::Error;
 
 use crate::api::UniError;
-use crate::awd::AwdError;
+use crate::modules::event::awd_team::AwdError;
 
 /// Unified application error with structured HTTP responses.
 ///

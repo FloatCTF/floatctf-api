@@ -5,7 +5,6 @@
 
 pub mod api;
 pub mod auth;
-pub mod awd;
 pub mod bootstrap;
 pub mod config;
 pub mod core;

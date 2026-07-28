@@ -295,5 +295,5 @@ pub fn config(cfg: &mut ServiceConfig) {
     cfg.service(scope("/terminal").service(terminal::terminal_ws));
 
     // AWD admin routes
-    crate::awd::api::admin_routes(cfg);
+    crate::modules::event::awd_team::api::admin_routes(cfg);
 }
