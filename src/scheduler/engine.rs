@@ -134,10 +134,7 @@ impl TaskScheduler {
             {
                 Ok(inner_result) => inner_result,
                 Err(_elapsed) => {
-                    error!(
-                        "[Scheduler] 任务 '{}' 执行超时 (60s)",
-                        task_key
-                    );
+                    error!("[Scheduler] 任务 '{}' 执行超时 (60s)", task_key);
                     Err(anyhow!("Task execution timed out after 60s"))
                 }
             }
@@ -313,12 +310,31 @@ impl TaskScheduler {
                     rustfs: self.rustfs.clone(),
                 }),
             ),
-            // (
-            //     "另一个-UUID",
-            //     "Flag刷新",
-            //     Arc::new(handlers::FlagRefreshHandler {}),
-            // ),
         ];
+
+        // Register AWD handlers (cron-type, not auto-created in DB)
+        let awd_handlers: Vec<Arc<dyn TaskHandler>> = vec![
+            Arc::new(crate::awd::scheduler::AwdRoundStartHandler {
+                db: self.db.clone(),
+                docker: self.docker.clone(),
+            }),
+            Arc::new(crate::awd::scheduler::AwdRoundEndHandler {
+                db: self.db.clone(),
+            }),
+            Arc::new(crate::awd::scheduler::AwdRoundGraceEndHandler {
+                db: self.db.clone(),
+            }),
+            Arc::new(crate::awd::scheduler::AwdArchiveCleanupHandler {
+                db: self.db.clone(),
+                docker: self.docker.clone(),
+            }),
+        ];
+
+        for handler in &awd_handlers {
+            let key = handler.task_key();
+            info!("[Init] Registering AWD handler: {}", key);
+            self.register_handler(key, handler.clone()).await;
+        }
 
         for (id_str, name, handler) in startup_tasks {
             let id = Uuid::parse_str(id_str).map_err(|_| anyhow!("无效的 UUID: {}", id_str))?;
