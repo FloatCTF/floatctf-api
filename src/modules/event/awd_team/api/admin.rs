@@ -25,8 +25,8 @@ use actix_web::{delete, get, post, put};
 
 // ── Event Management ──
 
-/// POST /api/admin/awd/events
-#[post("/awd/events")]
+/// POST /api/admin/events/awd
+#[post("/events/awd")]
 pub async fn create_awd_event(
     _admin: SuperAdminJwtGuard,
     ctx: ReqCtx,
@@ -90,8 +90,8 @@ pub async fn create_awd_event(
     UniResponse::ok(inserted.id.into()).into()
 }
 
-/// POST /api/admin/awd/events/{event_id}/start
-#[post("/awd/events/{event_id}/start")]
+/// POST /api/admin/events/{event_id}/awd/start
+#[post("/events/{event_id}/awd/start")]
 pub async fn start_awd_event(
     _admin: SuperAdminJwtGuard,
     ctx: ReqCtx,
@@ -105,8 +105,8 @@ pub async fn start_awd_event(
     UniResponse::ok_none().into()
 }
 
-/// POST /api/admin/awd/events/{event_id}/pause
-#[post("/awd/events/{event_id}/pause")]
+/// POST /api/admin/events/{event_id}/awd/pause
+#[post("/events/{event_id}/awd/pause")]
 pub async fn pause_awd_event(
     _admin: SuperAdminJwtGuard,
     ctx: ReqCtx,
@@ -120,8 +120,8 @@ pub async fn pause_awd_event(
     UniResponse::ok_none().into()
 }
 
-/// POST /api/admin/awd/events/{event_id}/resume
-#[post("/awd/events/{event_id}/resume")]
+/// POST /api/admin/events/{event_id}/awd/resume
+#[post("/events/{event_id}/awd/resume")]
 pub async fn resume_awd_event(
     _admin: SuperAdminJwtGuard,
     ctx: ReqCtx,
@@ -135,8 +135,8 @@ pub async fn resume_awd_event(
     UniResponse::ok_none().into()
 }
 
-/// POST /api/admin/awd/events/{event_id}/finish
-#[post("/awd/events/{event_id}/finish")]
+/// POST /api/admin/events/{event_id}/awd/finish
+#[post("/events/{event_id}/awd/finish")]
 pub async fn finish_awd_event(
     _admin: SuperAdminJwtGuard,
     ctx: ReqCtx,
@@ -151,8 +151,8 @@ pub async fn finish_awd_event(
 
 // ── Ban Management ──
 
-/// POST /api/admin/awd/events/{event_id}/teams/{team_id}/ban
-#[post("/awd/events/{event_id}/teams/{team_id}/ban")]
+/// POST /api/admin/events/{event_id}/awd/teams/{team_id}/ban
+#[post("/events/{event_id}/awd/teams/{team_id}/ban")]
 pub async fn ban_team(
     _admin: SuperAdminJwtGuard,
     ctx: ReqCtx,
@@ -181,8 +181,8 @@ pub async fn ban_team(
     UniResponse::ok(ban.id.into()).into()
 }
 
-/// DELETE /api/admin/awd/events/{event_id}/teams/{team_id}/ban
-#[delete("/awd/events/{event_id}/teams/{team_id}/ban")]
+/// DELETE /api/admin/events/{event_id}/awd/teams/{team_id}/ban
+#[delete("/events/{event_id}/awd/teams/{team_id}/ban")]
 pub async fn unban_team(
     _admin: SuperAdminJwtGuard,
     ctx: ReqCtx,
@@ -217,8 +217,8 @@ pub async fn unban_team(
 
 // ── Score Adjustment ──
 
-/// POST /api/admin/awd/events/{event_id}/score/adjust
-#[post("/awd/events/{event_id}/score/adjust")]
+/// POST /api/admin/events/{event_id}/awd/score/adjust
+#[post("/events/{event_id}/awd/score/adjust")]
 pub async fn adjust_score(
     _admin: SuperAdminJwtGuard,
     ctx: ReqCtx,
@@ -246,8 +246,8 @@ pub async fn adjust_score(
 
 // ── Deployment ──
 
-/// POST /api/admin/awd/events/{event_id}/deploy
-#[post("/awd/events/{event_id}/deploy")]
+/// POST /api/admin/events/{event_id}/awd/deploy
+#[post("/events/{event_id}/awd/deploy")]
 pub async fn deploy_awd_event(
     _admin: SuperAdminJwtGuard,
     ctx: ReqCtx,
@@ -267,8 +267,8 @@ pub async fn deploy_awd_event(
     UniResponse::ok_none().into()
 }
 
-/// GET /api/admin/awd/events/{event_id}/scores
-#[get("/awd/events/{event_id}/scores")]
+/// GET /api/admin/events/{event_id}/awd/scores
+#[get("/events/{event_id}/awd/scores")]
 pub async fn get_event_scores(
     _admin: SuperAdminJwtGuard,
     ctx: ReqCtx,
@@ -295,8 +295,8 @@ pub async fn get_event_scores(
 
 // ── Precheck ──
 
-/// POST /api/admin/awd/events/{event_id}/precheck
-#[post("/awd/events/{event_id}/precheck")]
+/// POST /api/admin/events/{event_id}/awd/precheck
+#[post("/events/{event_id}/awd/precheck")]
 pub async fn run_precheck(
     _admin: SuperAdminJwtGuard,
     ctx: ReqCtx,
@@ -312,8 +312,8 @@ pub async fn run_precheck(
 
 // ── Reset (admin) ──
 
-/// POST /api/admin/awd/events/{event_id}/gameboxes/{instance_id}/reset
-#[post("/awd/events/{event_id}/gameboxes/{instance_id}/reset")]
+/// POST /api/admin/events/{event_id}/awd/gameboxes/{instance_id}/reset
+#[post("/events/{event_id}/awd/gameboxes/{instance_id}/reset")]
 pub async fn admin_reset_gamebox(
     _admin: SuperAdminJwtGuard,
     ctx: ReqCtx,
@@ -339,8 +339,8 @@ pub async fn admin_reset_gamebox(
 
 // ── Missing admin endpoints from plan ──
 
-/// GET /api/admin/awd/events/{event_id}/prechecks
-#[get("/awd/events/{event_id}/prechecks")]
+/// GET /api/admin/events/{event_id}/awd/prechecks
+#[get("/events/{event_id}/awd/prechecks")]
 pub async fn get_prechecks(
     _admin: SuperAdminJwtGuard,
     ctx: ReqCtx,
@@ -371,8 +371,8 @@ pub async fn get_prechecks(
     UniResponse::ok(dtos.into()).into()
 }
 
-/// GET /api/admin/awd/events/{event_id}/judge
-#[get("/awd/events/{event_id}/judge")]
+/// GET /api/admin/events/{event_id}/awd/judge
+#[get("/events/{event_id}/awd/judge")]
 pub async fn get_judge_batches(
     _admin: SuperAdminJwtGuard,
     ctx: ReqCtx,
@@ -403,8 +403,8 @@ pub async fn get_judge_batches(
     UniResponse::ok(dtos.into()).into()
 }
 
-/// POST /api/admin/awd/events/{event_id}/archive
-#[post("/awd/events/{event_id}/archive")]
+/// POST /api/admin/events/{event_id}/awd/archive
+#[post("/events/{event_id}/awd/archive")]
 pub async fn archive_event(
     _admin: SuperAdminJwtGuard,
     ctx: ReqCtx,
@@ -423,8 +423,8 @@ pub async fn archive_event(
     UniResponse::ok_none().into()
 }
 
-/// POST /api/admin/awd/events/{event_id}/tokens/rotate
-#[post("/awd/events/{event_id}/tokens/rotate")]
+/// POST /api/admin/events/{event_id}/awd/tokens/rotate
+#[post("/events/{event_id}/awd/tokens/rotate")]
 pub async fn rotate_tokens(
     _admin: SuperAdminJwtGuard,
     ctx: ReqCtx,
@@ -483,8 +483,8 @@ pub async fn rotate_tokens(
     UniResponse::ok_none().into()
 }
 
-/// PUT /api/admin/awd/events/{event_id}/network
-#[put("/awd/events/{event_id}/network")]
+/// PUT /api/admin/events/{event_id}/awd/network
+#[put("/events/{event_id}/awd/network")]
 pub async fn update_network(
     _admin: SuperAdminJwtGuard,
     ctx: ReqCtx,

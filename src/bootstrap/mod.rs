@@ -206,7 +206,7 @@ pub fn configure_all_routes(cfg: &mut web::ServiceConfig) {
         web::scope("/api")
             .configure(crate::api::service_config)
             .service(web::scope("/admin").configure(crate::api::admin_config))
-            // AWD player: /api/awd/...
+            // AWD player: /api/events/{event_id}/awd/...
             .configure(crate::modules::event::awd_team::api::player_routes),
     );
 

@@ -53,6 +53,21 @@ pub async fn get_event(user: UserJwtGuard, ctx: ReqCtx, id: Path<Uuid>) -> UniRe
     UniResponse::ok(info.into()).into()
 }
 
+/// GET /api/events/{event_id}/capabilities
+#[get("/{event_id}/capabilities")]
+pub async fn get_event_capabilities(
+    _user: UserJwtGuard,
+    ctx: ReqCtx,
+    id: Path<Uuid>,
+) -> UniResult<crate::modules::event::common::domain::capability::EventCapabilities> {
+    let event = events::Entity::find_by_id(*id)
+        .filter(events::Column::Hidden.eq(false))
+        .one(ctx.db.get_ref())
+        .await?
+        .ok_or(UniError::NotFound("event not found".to_string()))?;
+    let caps = crate::modules::event::EventModuleRegistry::capabilities_for(&event.r#type);
+    UniResponse::ok(Some(caps)).into()
+}
 
 /// GET /api/events/{event_id}/challenges
 #[get("/{event_id}/challenges")]

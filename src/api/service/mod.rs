@@ -138,6 +138,8 @@ pub fn config(cfg: &mut ServiceConfig) {
             .service(events::get_event_challenges)
             // GET /api/events/{event_id}
             .service(events::get_event)
+            // GET /api/events/{event_id}/capabilities
+            .service(events::get_event_capabilities)
             // GET /api/events/{event_id}/instances
             .service(events::get_event_instances)
             // GET /api/events/{event_id}/challenges/{challenge_id}/instance

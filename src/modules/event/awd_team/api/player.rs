@@ -19,8 +19,8 @@ use super::dto::*;
 
 use actix_web::{get, post};
 
-/// GET /api/awd/events/{event_id}/gameboxes
-#[get("/awd/events/{event_id}/gameboxes")]
+/// GET /api/events/{event_id}/awd/gameboxes
+#[get("/events/{event_id}/awd/gameboxes")]
 pub async fn get_my_gameboxes(
     user: UserJwtGuard,
     ctx: ReqCtx,
@@ -56,8 +56,8 @@ pub async fn get_my_gameboxes(
     UniResponse::ok(response.into()).into()
 }
 
-/// POST /api/awd/events/{event_id}/gameboxes/{instance_id}/reset
-#[post("/awd/events/{event_id}/gameboxes/{instance_id}/reset")]
+/// POST /api/events/{event_id}/awd/gameboxes/{instance_id}/reset
+#[post("/events/{event_id}/awd/gameboxes/{instance_id}/reset")]
 pub async fn reset_my_gamebox(
     user: UserJwtGuard,
     ctx: ReqCtx,
@@ -86,8 +86,8 @@ pub async fn reset_my_gamebox(
     UniResponse::ok_none().into()
 }
 
-/// POST /api/awd/events/{event_id}/submissions
-#[post("/awd/events/{event_id}/submissions")]
+/// POST /api/events/{event_id}/awd/submissions
+#[post("/events/{event_id}/awd/submissions")]
 pub async fn submit_flag(
     user: UserJwtGuard,
     ctx: ReqCtx,
@@ -167,8 +167,8 @@ pub async fn submit_flag(
     .into()
 }
 
-/// GET /api/awd/events/{event_id}/scores
-#[get("/awd/events/{event_id}/scores")]
+/// GET /api/events/{event_id}/awd/scores
+#[get("/events/{event_id}/awd/scores")]
 pub async fn get_scores(
     ctx: ReqCtx,
     path: web::Path<Uuid>,
@@ -194,8 +194,8 @@ pub async fn get_scores(
 
 // ── WireGuard endpoints ──
 
-/// GET /api/awd/events/{event_id}/wireguard/config
-#[get("/awd/events/{event_id}/wireguard/config")]
+/// GET /api/events/{event_id}/awd/wireguard/config
+#[get("/events/{event_id}/awd/wireguard/config")]
 pub async fn get_wireguard_config(
     user: UserJwtGuard,
     ctx: ReqCtx,
@@ -263,12 +263,12 @@ pub async fn get_wireguard_config(
     UniResponse::ok(super::dto::WireGuardConfigResponse { config }.into()).into()
 }
 
-/// GET /api/awd/events/{event_id}/stream
-///
+/// GET /api/events/{event_id}/awd/stream
+/// GET /api/events/{event_id}/awd/stream
 /// Server-Sent Events from the in-process `BroadcastEventPublisher` hub.
 /// Clients filter by `event_id` in the envelope; reconnect + REST snapshot
 /// is the responsibility of the frontend (`useAwdEventStream`).
-#[get("/awd/events/{event_id}/stream")]
+#[get("/events/{event_id}/awd/stream")]
 pub async fn event_stream(
     _user: UserJwtGuard,
     hub: web::Data<crate::infrastructure::realtime::BroadcastEventPublisher>,
