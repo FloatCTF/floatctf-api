@@ -1,3 +1,4 @@
+use crate::api::dto::{SettingsDto, map_dto_vec};
 use crate::{
     api::{admin::dto::DeleteItemsRequest, prelude::*},
     entity::{sea_orm_active_enums::SettingValueType, settings},
@@ -6,15 +7,12 @@ use crate::{
 
 /// GET /api/admin/settings
 #[get("")]
-pub async fn get_settings(
-    _user: SuperAdminJwtGuard,
-    ctx: ReqCtx,
-) -> UniResult<Vec<settings::Model>> {
+pub async fn get_settings(_user: SuperAdminJwtGuard, ctx: ReqCtx) -> UniResult<Vec<SettingsDto>> {
     let settings = settings::Entity::find()
         .order_by_desc(settings::Column::UpdatedAt)
         .all(ctx.db.get_ref())
         .await?;
-    UniResponse::ok(settings.into()).into()
+    UniResponse::ok(Some(map_dto_vec(settings))).into()
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -32,7 +30,7 @@ pub async fn create_setting(
     user: SuperAdminJwtGuard,
     ctx: ReqCtx,
     csr: Json<CreateSettingRequest>,
-) -> UniResult<settings::Model> {
+) -> UniResult<SettingsDto> {
     let user = user.into_inner();
     let csr = csr.into_inner();
 
@@ -59,7 +57,7 @@ pub async fn create_setting(
         )
         .await;
 
-    UniResponse::ok(setting.into()).into()
+    UniResponse::ok(Some(setting.into())).into()
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -78,7 +76,7 @@ pub async fn patch_setting(
     ctx: ReqCtx,
     setting_id: Path<Uuid>,
     psr: Json<PatchSettingRequest>,
-) -> UniResult<settings::Model> {
+) -> UniResult<SettingsDto> {
     let user = user.into_inner();
     let setting_id = setting_id.into_inner();
     let psr = psr.into_inner();
@@ -119,7 +117,7 @@ pub async fn patch_setting(
         )
         .await;
 
-    UniResponse::ok(setting.into()).into()
+    UniResponse::ok(Some(setting.into())).into()
 }
 
 /// DELETE /api/admin/settings

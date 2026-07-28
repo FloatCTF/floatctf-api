@@ -2,6 +2,7 @@ use std::str::FromStr;
 
 use sea_orm::Condition;
 
+use crate::api::dto::{DiscussionCommentsDto, DiscussionsDto, map_dto_vec};
 use crate::{
     api::{
         FilterMapping, admin::dto::DeleteItemsRequest, apply_filters, prelude::*,
@@ -17,7 +18,7 @@ pub async fn get_discussions(
     _user: SuperAdminJwtGuard,
     ctx: ReqCtx,
     query_params: Query<QueryParams>,
-) -> UniResult<Vec<discussions::Model>> {
+) -> UniResult<Vec<DiscussionsDto>> {
     let mut query_params = query_params.0;
 
     let mappings = [
@@ -56,7 +57,7 @@ pub async fn get_discussions(
 
     query_params.total = Some(total_items);
 
-    UniResponse::ok_meta(items.into(), query_params.into()).into()
+    UniResponse::ok_meta(Some(map_dto_vec(items)), query_params.into()).into()
 }
 
 /// GET /api/admin/discussions/{discussion_id}
@@ -65,7 +66,7 @@ pub async fn get_discussion(
     _user: SuperAdminJwtGuard,
     ctx: ReqCtx,
     path: Path<Uuid>,
-) -> UniResult<discussions::Model> {
+) -> UniResult<DiscussionsDto> {
     let discussion_id = path.into_inner();
 
     let discussion = discussions::Entity::find_by_id(discussion_id)
@@ -76,7 +77,7 @@ pub async fn get_discussion(
             discussion_id
         )))?;
 
-    UniResponse::ok(discussion.into()).into()
+    UniResponse::ok(Some(discussion.into())).into()
 }
 
 /// DELETE /api/admin/discussions
@@ -122,7 +123,7 @@ pub async fn get_discussion_comments(
     ctx: ReqCtx,
     path: Path<Uuid>,
     query_params: Query<QueryParams>,
-) -> UniResult<Vec<discussion_comments::Model>> {
+) -> UniResult<Vec<DiscussionCommentsDto>> {
     let discussion_id = path.into_inner();
     let mut query_params = query_params.0;
 
@@ -140,7 +141,7 @@ pub async fn get_discussion_comments(
 
     query_params.total = Some(total_items);
 
-    UniResponse::ok_meta(items.into(), query_params.into()).into()
+    UniResponse::ok_meta(Some(map_dto_vec(items)), query_params.into()).into()
 }
 
 /// DELETE /api/admin/discussions/{discussion_id}/comments/{comment_id}

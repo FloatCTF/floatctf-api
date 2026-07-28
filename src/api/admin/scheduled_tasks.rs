@@ -1,3 +1,4 @@
+use crate::api::dto::{ScheduledTasksDto, map_dto_vec};
 use crate::{
     api::{FilterMapping, admin::dto::DeleteItemsRequest, prelude::*, sea_orm_utils::query_query},
     entity::scheduled_tasks,
@@ -30,7 +31,7 @@ pub async fn create_scheduled_task(
     user: SuperAdminJwtGuard,
     ctx: ReqCtx,
     ctr: Json<CreateScheduledTaskRequest>,
-) -> UniResult<scheduled_tasks::Model> {
+) -> UniResult<ScheduledTasksDto> {
     let user = user.into_inner();
     let ctr = ctr.into_inner();
     let now = Utc::now();
@@ -68,7 +69,7 @@ pub async fn create_scheduled_task(
         )
         .await;
 
-    UniResponse::ok(task.into()).into()
+    UniResponse::ok(Some(task.into())).into()
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -95,7 +96,7 @@ pub async fn patch_scheduled_task(
     ctx: ReqCtx,
     task_id: Path<Uuid>,
     ptr: Json<PatchScheduledTaskRequest>,
-) -> UniResult<scheduled_tasks::Model> {
+) -> UniResult<ScheduledTasksDto> {
     let user = user.into_inner();
     let task_id = task_id.into_inner();
     let ptr = ptr.into_inner();
@@ -150,7 +151,7 @@ pub async fn patch_scheduled_task(
     m_task.updated_at = Set(Utc::now().into());
 
     let task = m_task.update(ctx.db.get_ref()).await?;
-    UniResponse::ok(task.into()).into()
+    UniResponse::ok(Some(task.into())).into()
 }
 
 /// GET /api/admin/scheduled_tasks
@@ -159,7 +160,7 @@ pub async fn get_scheduled_tasks(
     _user: SuperAdminJwtGuard,
     ctx: ReqCtx,
     query_params: Query<QueryParams>,
-) -> UniResult<Vec<scheduled_tasks::Model>> {
+) -> UniResult<Vec<ScheduledTasksDto>> {
     let mut query_params = query_params.0;
 
     let mappings = [
@@ -222,7 +223,7 @@ pub async fn get_scheduled_tasks(
 
     query_params.total = Some(total_items);
 
-    UniResponse::ok_meta(items.into(), query_params.into()).into()
+    UniResponse::ok_meta(Some(map_dto_vec(items)), query_params.into()).into()
 }
 
 /// GET /api/admin/scheduled_tasks/{task_id}
@@ -231,14 +232,14 @@ pub async fn get_scheduled_task(
     _user: SuperAdminJwtGuard,
     ctx: ReqCtx,
     task_id: Path<Uuid>,
-) -> UniResult<scheduled_tasks::Model> {
+) -> UniResult<ScheduledTasksDto> {
     let task_id = task_id.into_inner();
     let model = scheduled_tasks::Entity::find_by_id(task_id)
         .one(ctx.db.get_ref())
         .await?
         .ok_or(UniError::NotFound(format!(" {} not exist", task_id)))?;
 
-    UniResponse::ok(model.into()).into()
+    UniResponse::ok(Some(model.into())).into()
 }
 
 /// POST /api/admin/scheduled_tasks/{task_id}/run
@@ -247,7 +248,7 @@ pub async fn run_scheduled_task(
     user: SuperAdminJwtGuard,
     ctx: ReqCtx,
     task_id: Path<Uuid>,
-) -> UniResult<scheduled_tasks::Model> {
+) -> UniResult<ScheduledTasksDto> {
     let user = user.into_inner();
     let task_id = task_id.into_inner();
 
@@ -276,7 +277,7 @@ pub async fn run_scheduled_task(
         )
         .await;
 
-    UniResponse::ok(task.into()).into()
+    UniResponse::ok(Some(task.into())).into()
 }
 
 /// DELETE /api/admin/scheduled_tasks

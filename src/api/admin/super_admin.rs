@@ -1,3 +1,4 @@
+use crate::api::dto::{SuperAdminDto, map_dto_vec};
 use crate::{
     api::{admin::dto::DeleteItemsRequest, prelude::*},
     entity::super_admin,
@@ -20,7 +21,7 @@ pub async fn create_super_admin(
     user: SuperAdminJwtGuard,
     ctx: ReqCtx,
     csr: Json<CreateSuperAdminRequest>,
-) -> UniResult<super_admin::Model> {
+) -> UniResult<SuperAdminDto> {
     let user = user.into_inner();
     let csr = csr.into_inner();
 
@@ -58,7 +59,7 @@ pub async fn create_super_admin(
         )
         .await;
 
-    UniResponse::ok(super_admin.into()).into()
+    UniResponse::ok(Some(super_admin.into())).into()
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -75,7 +76,7 @@ pub async fn patch_super_admin(
     ctx: ReqCtx,
     psr: Json<PatchSuperAdminRequest>,
     super_user_id: Path<Uuid>,
-) -> UniResult<super_admin::Model> {
+) -> UniResult<SuperAdminDto> {
     let user = user.into_inner();
     let psr = psr.into_inner();
     let super_user_id = super_user_id.into_inner();
@@ -125,7 +126,7 @@ pub async fn patch_super_admin(
         )
         .await;
 
-    UniResponse::ok(super_admin.into()).into()
+    UniResponse::ok(Some(super_admin.into())).into()
 }
 
 /// GET /api/admin/super_admin
@@ -134,7 +135,7 @@ pub async fn get_super_admins(
     _user: SuperAdminJwtGuard,
     ctx: ReqCtx,
     query_params: Query<QueryParams>,
-) -> UniResult<Vec<super_admin::Model>> {
+) -> UniResult<Vec<SuperAdminDto>> {
     let mut query_params = query_params.0;
 
     let stmt = super_admin::Entity::find().order_by_desc(super_admin::Column::UpdatedAt);
@@ -144,12 +145,12 @@ pub async fn get_super_admins(
         let items = paginator.fetch_page(page.saturating_sub(1)).await?;
         query_params.total = Some(paginator.num_items().await? as usize);
 
-        UniResponse::ok_meta(items.into(), query_params.into()).into()
+        UniResponse::ok_meta(Some(map_dto_vec(items)), query_params.into()).into()
     } else {
         let items = stmt.all(ctx.db.get_ref()).await?;
         query_params.total = Some(items.len());
 
-        UniResponse::ok_meta(items.into(), query_params.into()).into()
+        UniResponse::ok_meta(Some(map_dto_vec(items)), query_params.into()).into()
     }
 }
 
@@ -159,14 +160,14 @@ pub async fn get_super_admin(
     _user: SuperAdminJwtGuard,
     ctx: ReqCtx,
     super_user_id: Path<Uuid>,
-) -> UniResult<super_admin::Model> {
+) -> UniResult<SuperAdminDto> {
     let super_user_id = super_user_id.into_inner();
     let model = super_admin::Entity::find_by_id(super_user_id)
         .one(ctx.db.get_ref())
         .await?
         .ok_or_else(|| UniError::NotFound(format!("{} not exist", super_user_id)))?;
 
-    UniResponse::ok(model.into()).into()
+    UniResponse::ok(Some(model.into())).into()
 }
 
 /// DELETE /api/admin/super_admin

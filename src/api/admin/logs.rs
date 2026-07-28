@@ -2,6 +2,7 @@ use std::str::FromStr;
 
 use sea_orm::Condition;
 
+use crate::api::dto::{LogsDto, map_dto_vec};
 use crate::{
     api::{FilterMapping, prelude::*, sea_orm_utils::query_query},
     entity::logs,
@@ -14,7 +15,7 @@ pub async fn get_logs(
     _user: SuperAdminJwtGuard,
     ctx: ReqCtx,
     query_params: Query<QueryParams>,
-) -> UniResult<Vec<logs::Model>> {
+) -> UniResult<Vec<LogsDto>> {
     let mut query_params = query_params.0;
 
     let mappings = [
@@ -65,7 +66,7 @@ pub async fn get_logs(
 
     query_params.total = Some(total_items);
 
-    UniResponse::ok_meta(items.into(), query_params.into()).into()
+    UniResponse::ok_meta(Some(map_dto_vec(items)), query_params.into()).into()
 }
 
 /// GET /api/admin/logs/{log_id}
@@ -74,12 +75,12 @@ pub async fn get_log(
     _user: SuperAdminJwtGuard,
     ctx: ReqCtx,
     log_id: Path<Uuid>,
-) -> UniResult<logs::Model> {
+) -> UniResult<LogsDto> {
     let log_id = log_id.into_inner();
     let model = logs::Entity::find_by_id(log_id)
         .one(ctx.db.get_ref())
         .await?
         .ok_or(UniError::NotFound(format!(" {} not exist", log_id)))?;
 
-    UniResponse::ok(model.into()).into()
+    UniResponse::ok(Some(model.into())).into()
 }

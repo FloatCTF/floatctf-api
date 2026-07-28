@@ -1,3 +1,4 @@
+use crate::api::dto::{WeaponsDto, map_dto_vec};
 use crate::{
     api::{FilterMapping, prelude::*, sea_orm_utils::query_query},
     entity::weapons,
@@ -11,7 +12,7 @@ pub async fn get_weapons(
     _user: UserJwtGuard,
     ctx: ReqCtx,
     query_params: Query<QueryParams>,
-) -> UniResult<Vec<weapons::Model>> {
+) -> UniResult<Vec<WeaponsDto>> {
     let mut query_params = query_params.0;
 
     let mappings = [
@@ -48,5 +49,5 @@ pub async fn get_weapons(
 
     query_params.total = Some(total_items);
 
-    UniResponse::ok_meta(items.into(), query_params.into()).into()
+    UniResponse::ok_meta(Some(map_dto_vec(items)), query_params.into()).into()
 }

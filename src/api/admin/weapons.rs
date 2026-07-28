@@ -2,6 +2,7 @@ use aws_sdk_s3::primitives::ByteStream;
 
 use actix_multipart::form::{MultipartForm, tempfile::TempFile};
 
+use crate::api::dto::{WeaponsDto, map_dto_vec};
 use crate::{
     api::{admin::dto::DeleteItemsRequest, prelude::*},
     entity::weapons,
@@ -10,12 +11,12 @@ use crate::{
 
 /// GET /api/admin/weapons
 #[get("")]
-pub async fn get_weapons(_user: SuperAdminJwtGuard, ctx: ReqCtx) -> UniResult<Vec<weapons::Model>> {
+pub async fn get_weapons(_user: SuperAdminJwtGuard, ctx: ReqCtx) -> UniResult<Vec<WeaponsDto>> {
     let weapons = weapons::Entity::find()
         .order_by_desc(weapons::Column::UpdatedAt)
         .all(ctx.db.get_ref())
         .await?;
-    UniResponse::ok(weapons.into()).into()
+    UniResponse::ok(Some(map_dto_vec(weapons))).into()
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -34,7 +35,7 @@ pub async fn create_weapon(
     user: SuperAdminJwtGuard,
     ctx: ReqCtx,
     cwr: Json<CreateWeaponRequest>,
-) -> UniResult<weapons::Model> {
+) -> UniResult<WeaponsDto> {
     let user = user.into_inner();
     let cwr = cwr.into_inner();
 
@@ -62,7 +63,7 @@ pub async fn create_weapon(
         )
         .await;
 
-    UniResponse::ok(weapon.into()).into()
+    UniResponse::ok(Some(weapon.into())).into()
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -82,7 +83,7 @@ pub async fn patch_weapon(
     ctx: ReqCtx,
     weapon_id: Path<Uuid>,
     pwr: Json<PatchWeaponRequest>,
-) -> UniResult<weapons::Model> {
+) -> UniResult<WeaponsDto> {
     let user = user.into_inner();
     let weapon_id = weapon_id.into_inner();
     let pwr = pwr.into_inner();
@@ -130,7 +131,7 @@ pub async fn patch_weapon(
         )
         .await;
 
-    UniResponse::ok(weapon.into()).into()
+    UniResponse::ok(Some(weapon.into())).into()
 }
 
 #[delete("")]

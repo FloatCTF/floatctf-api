@@ -2,6 +2,7 @@ use std::{collections::HashMap, str::FromStr};
 
 use sea_orm::Condition;
 
+use crate::api::dto::{DiscussionCommentsDto, DiscussionsDto};
 use crate::{
     api::{FilterMapping, apply_filters, prelude::*, sea_orm_utils::paginate_query},
     entity::{discussion_comments, discussion_likes, discussions, users},
@@ -166,7 +167,7 @@ pub async fn create_discussion(
     user: UserJwtGuard,
     ctx: ReqCtx,
     cdr: Json<CreateDiscussionRequest>,
-) -> UniResult<discussions::Model> {
+) -> UniResult<DiscussionsDto> {
     let cdr = cdr.into_inner();
     let user = user.into_inner();
 
@@ -193,7 +194,7 @@ pub async fn create_discussion(
             Some(&ctx.req),
         )
         .await;
-    UniResponse::ok(discussion.into()).into()
+    UniResponse::ok(Some(discussion.into())).into()
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -209,7 +210,7 @@ pub async fn patch_discussion(
     ctx: ReqCtx,
     path: Path<Uuid>,
     pdr: Json<PatchDiscussionRequest>,
-) -> UniResult<discussions::Model> {
+) -> UniResult<DiscussionsDto> {
     let discussion_id = path.into_inner();
     let pdr = pdr.into_inner();
     let user = user.into_inner();
@@ -247,7 +248,7 @@ pub async fn patch_discussion(
             Some(&ctx.req),
         )
         .await;
-    UniResponse::ok(discussion.into()).into()
+    UniResponse::ok(Some(discussion.into())).into()
 }
 
 /// DELETE /api/discussions/{discussion_id}
@@ -457,7 +458,7 @@ pub async fn create_comment(
     ctx: ReqCtx,
     path: Path<Uuid>,
     ccr: Json<CreateCommentRequest>,
-) -> UniResult<discussion_comments::Model> {
+) -> UniResult<DiscussionCommentsDto> {
     let discussion_id = path.into_inner();
     let ccr = ccr.into_inner();
     let user = user.into_inner();
@@ -517,7 +518,7 @@ pub async fn create_comment(
         )
         .await;
 
-    UniResponse::ok(comment.into()).into()
+    UniResponse::ok(Some(comment.into())).into()
 }
 
 /// PATCH /api/discussions/{discussion_id}/comments/{comment_id}
@@ -527,7 +528,7 @@ pub async fn patch_comment(
     ctx: ReqCtx,
     path: Path<(Uuid, Uuid)>,
     pcr: Json<PatchCommentRequest>,
-) -> UniResult<discussion_comments::Model> {
+) -> UniResult<DiscussionCommentsDto> {
     let (discussion_id, comment_id) = path.into_inner();
     let pcr = pcr.into_inner();
     let user = user.into_inner();
@@ -566,7 +567,7 @@ pub async fn patch_comment(
             Some(&ctx.req),
         )
         .await;
-    UniResponse::ok(comment.into()).into()
+    UniResponse::ok(Some(comment.into())).into()
 }
 
 #[derive(Debug, Serialize, Deserialize)]
