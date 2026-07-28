@@ -2,4 +2,4 @@
 
 pub mod service;
 
-pub use service::AuditService;
+pub use service::{AuditAction, AuditService};
