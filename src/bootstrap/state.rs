@@ -8,6 +8,7 @@ use std::sync::Arc;
 use sea_orm::DatabaseConnection;
 
 use crate::awd::crypto::AwdCrypto;
+use crate::core::AppConfig;
 use crate::log::LogService;
 use crate::scheduler::TaskScheduler;
 
@@ -17,6 +18,8 @@ use crate::scheduler::TaskScheduler;
 /// extracting individual resources from `app_data`.
 #[derive(Clone)]
 pub struct AppState {
+    /// Typed process-static configuration.
+    pub config: Arc<AppConfig>,
     /// Database connection.
     pub db: DatabaseConnection,
     /// Docker client.
@@ -42,6 +45,7 @@ pub struct AwdDependencies {
 impl AppState {
     /// Create AppState from individual components.
     pub fn new(
+        config: Arc<AppConfig>,
         db: DatabaseConnection,
         docker: bollard::Docker,
         storage: aws_sdk_s3::Client,
@@ -49,6 +53,7 @@ impl AppState {
         scheduler: Arc<TaskScheduler>,
     ) -> Self {
         Self {
+            config,
             db,
             docker,
             storage,

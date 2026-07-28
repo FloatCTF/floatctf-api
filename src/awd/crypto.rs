@@ -83,20 +83,24 @@ pub struct AwdCrypto {
 }
 
 impl AwdCrypto {
-    /// Derive the AWD master key from the application SECRET.
+    /// Derive the AWD master key from the application SECRET env var.
     ///
-    /// Returns an error if SECRET is not set or is too short.
+    /// Prefer [`Self::from_secret_bytes`] when `AppConfig` already holds the secret.
     pub fn from_env_secret() -> Result<Self, AwdError> {
         let secret = std::env::var("SECRET")
             .map_err(|_| AwdError::Crypto("SECRET environment variable not set".into()))?;
+        Self::from_secret_bytes(secret.as_bytes())
+    }
 
+    /// Derive the AWD master key from already-loaded secret material.
+    pub fn from_secret_bytes(secret: &[u8]) -> Result<Self, AwdError> {
         if secret.len() < 16 {
             return Err(AwdError::Crypto(
                 "SECRET must be at least 16 characters for adequate security".into(),
             ));
         }
 
-        let hkdf = Hkdf::<Sha256>::new(None, secret.as_bytes());
+        let hkdf = Hkdf::<Sha256>::new(None, secret);
         let mut okm = vec![0u8; MASTER_KEY_LEN];
         hkdf.expand(HKDF_INFO, &mut okm)
             .map_err(|e| AwdError::Crypto(format!("HKDF expansion failed: {}", e)))?;

@@ -12,7 +12,15 @@ use std::sync::Arc;
 use tracing::{error, info};
 use tracing_actix_web::TracingLogger;
 
-use crate::{awd::crypto::AwdCrypto, db, log::LogService};
+use crate::{
+    auth,
+    awd::crypto::AwdCrypto,
+    config::seed_default_settings,
+    core::AppConfig,
+    db,
+    infrastructure::{database, docker, storage},
+    log::LogService,
+};
 
 pub use state::{AppState, AwdDependencies};
 
@@ -24,18 +32,34 @@ pub async fn run() -> std::io::Result<()> {
     // Load environment variables
     dotenvy::dotenv().ok();
 
+    // Typed static config — fail fast before touching infrastructure.
+    let config = match AppConfig::from_env() {
+        Ok(c) => Arc::new(c),
+        Err(e) => {
+            eprintln!("configuration error: {e}");
+            panic!("configuration error: {e}");
+        }
+    };
+
     // Set working directory
-    let work_dir = std::env::var("WORK_DIR").unwrap_or_else(|_| "./".to_string());
-    std::env::set_current_dir(&work_dir).unwrap();
+    std::env::set_current_dir(&config.server.work_dir)
+        .unwrap_or_else(|e| panic!("failed to set WORK_DIR={}: {}", config.server.work_dir, e));
 
     // Initialize logging
-    init_logging();
+    init_logging(&config.server.log_dir);
 
     let version = env!("CARGO_PKG_VERSION");
-    info!("Current working dir = {}, version = {}", work_dir, version);
+    info!(
+        "Current working dir = {}, version = {}",
+        config.server.work_dir, version
+    );
+    config.log_source_summary();
 
-    // Initialize external services (panics on failure — same as original main.rs)
-    let db: db::WebDb = match db::init_db().await {
+    // JWT secret once for the process lifetime
+    auth::configure_jwt_secret(config.auth.jwt_secret.clone());
+
+    // Infrastructure
+    let db: db::WebDb = match database::connect(&config.database).await {
         Ok(db) => web::Data::new(db),
         Err(e) => {
             error!("init db failed: {}", e);
@@ -43,7 +67,7 @@ pub async fn run() -> std::io::Result<()> {
         }
     };
 
-    let docker: db::WebDocker = match db::init_docker().await {
+    let docker: db::WebDocker = match docker::connect(&config.docker).await {
         Ok(docker) => web::Data::new(docker),
         Err(e) => {
             error!("init docker failed: {}", e);
@@ -51,7 +75,7 @@ pub async fn run() -> std::io::Result<()> {
         }
     };
 
-    let rustfs: db::WebRustfs = match db::init_rustfs().await {
+    let rustfs: db::WebRustfs = match storage::connect(&config.storage).await {
         Ok(rustfs) => web::Data::new(rustfs),
         Err(e) => {
             error!("init rustfs failed: {}", e);
@@ -59,8 +83,8 @@ pub async fn run() -> std::io::Result<()> {
         }
     };
 
-    // Initialize settings and services
-    crate::config::init_settings(&db).await;
+    // Dynamic DB settings seed (upsert defaults, never overwrite)
+    seed_default_settings(&db).await;
     let log_service = LogService::new(db.clone());
 
     // Initialize scheduler
@@ -85,15 +109,9 @@ pub async fn run() -> std::io::Result<()> {
         sc_clone.start_polling().await;
     });
 
-    // Build and run HTTP server
-    let ip = std::env::var("SERVER_LISTEN_IP").unwrap_or_else(|_| "127.0.0.1".to_string());
-    let port = std::env::var("SERVER_LISTEN_PORT")
-        .unwrap_or_else(|_| "8080".to_string())
-        .parse::<u16>()
-        .unwrap();
-
     // Create centralized AppState
     let app_state = web::Data::new(AppState::new(
+        config.clone(),
         db.get_ref().clone(),
         docker.get_ref().clone(),
         rustfs.get_ref().clone(),
@@ -101,8 +119,8 @@ pub async fn run() -> std::io::Result<()> {
         task_scheduler_arc.clone(),
     ));
 
-    // Create AWD dependencies
-    let awd_deps = match AwdCrypto::from_env_secret() {
+    // AWD crypto once from the same process secret
+    let awd_deps = match AwdCrypto::from_secret_bytes(config.auth.jwt_secret.as_bytes()) {
         Ok(crypto) => web::Data::new(AwdDependencies {
             crypto: Arc::new(crypto),
         }),
@@ -120,10 +138,14 @@ pub async fn run() -> std::io::Result<()> {
         }
     };
 
+    let ip = config.server.listen_ip.clone();
+    let port = config.server.listen_port;
+    let cors_origins = config.cors.allowed_origins.clone();
+
     info!("Starting server on {}:{}", ip, port);
 
     HttpServer::new(move || {
-        let cors = build_cors();
+        let cors = build_cors(&cors_origins);
 
         App::new()
             .wrap(Logger::default())
@@ -172,11 +194,10 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
 
 // ── Private helpers ──
 
-fn init_logging() {
+fn init_logging(log_dir: &str) {
     use tracing_appender::rolling;
     use tracing_subscriber::{EnvFilter, fmt::writer::MakeWriterExt};
 
-    let log_dir = std::env::var("LOG_DIR").unwrap_or_else(|_| "./logs".to_string());
     let file_appender = rolling::daily(log_dir, "log");
     let (file_writer, _guard) = tracing_appender::non_blocking(file_appender);
 
@@ -189,12 +210,14 @@ fn init_logging() {
         .init();
 }
 
-fn build_cors() -> Cors {
-    Cors::default()
-        .allowed_origin("http://localhost:3000")
-        .allowed_origin("http://127.0.0.1")
+fn build_cors(allowed_origins: &[String]) -> Cors {
+    let mut cors = Cors::default()
         .allow_any_header()
         .allow_any_method()
         .supports_credentials()
-        .max_age(3600)
+        .max_age(3600);
+    for origin in allowed_origins {
+        cors = cors.allowed_origin(origin.as_str());
+    }
+    cors
 }

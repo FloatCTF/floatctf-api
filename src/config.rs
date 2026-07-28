@@ -1,3 +1,7 @@
+//! Dynamic DB-backed settings (admin-editable).
+//!
+//! Process-static env config lives in `crate::core::config::AppConfig`.
+
 use crate::entity::sea_orm_active_enums::SettingValueType;
 use crate::entity::settings;
 use sea_orm::{
@@ -5,7 +9,10 @@ use sea_orm::{
 };
 use std::env;
 
-pub async fn init_settings(db: &DbConn) {
+/// Upsert default rows into the `settings` table (do nothing on conflict).
+///
+/// Renamed from `init_settings` to make the seed/upsert behaviour explicit.
+pub async fn seed_default_settings(db: &DbConn) {
     let defaults = vec![
         (
             "INSTANCE_DESTROY_DELAY",
@@ -106,6 +113,12 @@ pub async fn init_settings(db: &DbConn) {
             }
         }
     }
+}
+
+/// Backward-compatible alias for [`seed_default_settings`].
+#[deprecated(note = "use seed_default_settings")]
+pub async fn init_settings(db: &DbConn) {
+    seed_default_settings(db).await;
 }
 
 pub async fn get_setting(db: &DbConn, key: &str) -> Result<String, anyhow::Error> {
