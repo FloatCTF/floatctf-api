@@ -68,6 +68,7 @@ impl TaskHandler for AwdAutoPrecheckHandler {
 /// Handler: Start a verified AWD event at its scheduled start time.
 pub struct AwdEventStartHandler {
     pub db: WebDb,
+    pub network: std::sync::Arc<dyn crate::awd::infrastructure::network::AwdNetworkRuntime>,
 }
 
 #[async_trait]
@@ -83,7 +84,7 @@ impl TaskHandler for AwdEventStartHandler {
     async fn run(&self, task: scheduled_tasks::Model) -> anyhow::Result<()> {
         let event_id = event_id_from_task(&task)?;
         info!("[AWD] Starting scheduled event {}", event_id);
-        event_service::start_event(self.db.get_ref(), event_id).await?;
+        event_service::start_event(self.db.get_ref(), self.network.as_ref(), event_id).await?;
         Ok(())
     }
 }

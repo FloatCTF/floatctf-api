@@ -1,17 +1,23 @@
 //! Event lifecycle service — AWD event CRUD, deployment, and phase management.
 
-use sea_orm::{ActiveModelTrait, ActiveValue::Set, DatabaseConnection, TransactionTrait};
+use sea_orm::{ActiveModelTrait, ActiveValue::Set, DatabaseConnection};
 use uuid::Uuid;
 
 use crate::awd::{
     AwdError, AwdResult,
-    domain::{AwdEventStatusExt, AwdPhaseExt},
-    repo::{ban_repo, event_repo, gamebox_repo, round_repo, wireguard_repo},
+    domain::AwdEventStatusExt,
+    infrastructure::network::AwdNetworkRuntime,
+    repo::{event_repo, round_repo},
+    service::network_policy_service,
 };
 use crate::entity::sea_orm_active_enums::{AwdEventStatus, AwdPhase, RoundStatus};
 
-/// Start an AWD event: validate status, create first round, set attack phase.
-pub async fn start_event(db: &DatabaseConnection, event_id: Uuid) -> AwdResult<()> {
+/// Start an AWD event: validate status, create first round, set hardening phase + policy.
+pub async fn start_event(
+    db: &DatabaseConnection,
+    network: &dyn AwdNetworkRuntime,
+    event_id: Uuid,
+) -> AwdResult<()> {
     let awd_event = event_repo::find_by_event_id(db, event_id)
         .await
         .map_err(|e| AwdError::Database(e.to_string()))?
@@ -55,11 +61,17 @@ pub async fn start_event(db: &DatabaseConnection, event_id: Uuid) -> AwdResult<(
     .await
     .map_err(|e| AwdError::Database(e.to_string()))?;
 
+    network_policy_service::apply_phase_policy(db, network, event_id, AwdPhase::Hardening).await?;
+
     Ok(())
 }
 
 /// Pause an event: save remaining round time, set network to pause phase.
-pub async fn pause_event(db: &DatabaseConnection, event_id: Uuid) -> AwdResult<()> {
+pub async fn pause_event(
+    db: &DatabaseConnection,
+    network: &dyn AwdNetworkRuntime,
+    event_id: Uuid,
+) -> AwdResult<()> {
     let awd_event = event_repo::find_by_event_id(db, event_id)
         .await
         .map_err(|e| AwdError::Database(e.to_string()))?
@@ -94,11 +106,17 @@ pub async fn pause_event(db: &DatabaseConnection, event_id: Uuid) -> AwdResult<(
         .await
         .map_err(|e| AwdError::Database(e.to_string()))?;
 
+    network_policy_service::apply_phase_policy(db, network, event_id, AwdPhase::Pause).await?;
+
     Ok(())
 }
 
 /// Resume an event: restore round time, restore network phase.
-pub async fn resume_event(db: &DatabaseConnection, event_id: Uuid) -> AwdResult<()> {
+pub async fn resume_event(
+    db: &DatabaseConnection,
+    network: &dyn AwdNetworkRuntime,
+    event_id: Uuid,
+) -> AwdResult<()> {
     let awd_event = event_repo::find_by_event_id(db, event_id)
         .await
         .map_err(|e| AwdError::Database(e.to_string()))?
@@ -120,7 +138,6 @@ pub async fn resume_event(db: &DatabaseConnection, event_id: Uuid) -> AwdResult<
             .unwrap_or(awd_event.round_duration_secs);
         let new_end = chrono::Utc::now() + chrono::Duration::seconds(remaining as i64);
 
-        use sea_orm::ActiveValue;
         let mut active: crate::entity::awd_rounds::ActiveModel =
             crate::entity::awd_rounds::ActiveModel {
                 id: Set(round.id),
@@ -144,6 +161,8 @@ pub async fn resume_event(db: &DatabaseConnection, event_id: Uuid) -> AwdResult<
     event_repo::update_status(db, awd_event.id, AwdEventStatus::Running)
         .await
         .map_err(|e| AwdError::Database(e.to_string()))?;
+
+    network_policy_service::apply_phase_policy(db, network, event_id, AwdPhase::Attack).await?;
 
     Ok(())
 }

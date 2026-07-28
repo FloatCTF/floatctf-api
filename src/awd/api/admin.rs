@@ -97,10 +97,11 @@ pub async fn create_awd_event(
 pub async fn start_awd_event(
     _admin: SuperAdminJwtGuard,
     ctx: ReqCtx,
+    awd: web::Data<crate::bootstrap::AwdDependencies>,
     path: web::Path<Uuid>,
 ) -> UniResult<()> {
     let event_id = path.into_inner();
-    event_service::start_event(ctx.db.get_ref(), event_id)
+    event_service::start_event(ctx.db.get_ref(), awd.network.as_ref(), event_id)
         .await
         .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
     UniResponse::ok_none().into()
@@ -111,10 +112,11 @@ pub async fn start_awd_event(
 pub async fn pause_awd_event(
     _admin: SuperAdminJwtGuard,
     ctx: ReqCtx,
+    awd: web::Data<crate::bootstrap::AwdDependencies>,
     path: web::Path<Uuid>,
 ) -> UniResult<()> {
     let event_id = path.into_inner();
-    event_service::pause_event(ctx.db.get_ref(), event_id)
+    event_service::pause_event(ctx.db.get_ref(), awd.network.as_ref(), event_id)
         .await
         .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
     UniResponse::ok_none().into()
@@ -125,10 +127,11 @@ pub async fn pause_awd_event(
 pub async fn resume_awd_event(
     _admin: SuperAdminJwtGuard,
     ctx: ReqCtx,
+    awd: web::Data<crate::bootstrap::AwdDependencies>,
     path: web::Path<Uuid>,
 ) -> UniResult<()> {
     let event_id = path.into_inner();
-    event_service::resume_event(ctx.db.get_ref(), event_id)
+    event_service::resume_event(ctx.db.get_ref(), awd.network.as_ref(), event_id)
         .await
         .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
     UniResponse::ok_none().into()

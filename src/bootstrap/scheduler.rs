@@ -22,6 +22,7 @@ pub async fn build_task_scheduler(
     docker: WebDocker,
     rustfs: WebRustfs,
     logger: LogService,
+    network: Arc<dyn crate::awd::infrastructure::network::AwdNetworkRuntime>,
 ) -> Result<TaskScheduler> {
     let mut scheduler = TaskScheduler::new(db.clone(), docker.clone(), rustfs.clone(), logger);
 
@@ -36,7 +37,10 @@ pub async fn build_task_scheduler(
             rustfs,
         }),
         Arc::new(AwdAutoPrecheckHandler { db: db.clone() }),
-        Arc::new(AwdEventStartHandler { db: db.clone() }),
+        Arc::new(AwdEventStartHandler {
+            db: db.clone(),
+            network,
+        }),
         Arc::new(AwdRoundStartHandler {
             db: db.clone(),
             docker: docker.clone(),

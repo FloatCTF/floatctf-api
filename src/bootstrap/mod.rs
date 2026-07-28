@@ -93,12 +93,23 @@ pub async fn run() -> std::io::Result<()> {
     let publisher: Arc<dyn crate::infrastructure::realtime::EventPublisher> =
         Arc::new(NoopEventPublisher);
 
+    // AWD host network runtime (shared by HTTP + scheduler).
+    let awd_network: Arc<dyn crate::awd::infrastructure::network::AwdNetworkRuntime> =
+        match std::env::var("AWD_HOST_NETWORK").as_deref() {
+            Ok("1") | Ok("true") | Ok("TRUE") => {
+                info!("AWD_HOST_NETWORK enabled — using HostNetworkRuntime");
+                Arc::new(crate::awd::infrastructure::network::HostNetworkRuntime::new())
+            }
+            _ => Arc::new(crate::awd::infrastructure::network::NoopNetworkRuntime),
+        };
+
     // Initialize scheduler
     let task_scheduler = scheduler::build_task_scheduler(
         db.clone(),
         docker.clone(),
         rustfs.clone(),
         log_service.clone(),
+        awd_network.clone(),
     )
     .await
     .expect("init startup handlers failed!");
@@ -127,18 +138,9 @@ pub async fn run() -> std::io::Result<()> {
         task_scheduler_arc.clone(),
     ));
 
-    // AWD runtimes + crypto
+    // AWD container runtime + crypto
     let awd_containers: Arc<dyn fcmc::AwdContainerRuntime> =
         Arc::new(fcmc::DockerRuntime::new(docker.get_ref().clone()));
-    // Host WG/iptables requires privileges; default to Noop unless AWD_HOST_NETWORK=1.
-    let awd_network: Arc<dyn crate::awd::infrastructure::network::AwdNetworkRuntime> =
-        match std::env::var("AWD_HOST_NETWORK").as_deref() {
-            Ok("1") | Ok("true") | Ok("TRUE") => {
-                info!("AWD_HOST_NETWORK enabled — using HostNetworkRuntime");
-                Arc::new(crate::awd::infrastructure::network::HostNetworkRuntime::new())
-            }
-            _ => Arc::new(crate::awd::infrastructure::network::NoopNetworkRuntime),
-        };
 
     let awd_deps = match AwdCrypto::from_secret_bytes(config.auth.jwt_secret.as_bytes()) {
         Ok(crypto) => web::Data::new(AwdDependencies {
