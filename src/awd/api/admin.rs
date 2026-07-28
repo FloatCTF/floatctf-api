@@ -357,10 +357,10 @@ pub async fn get_prechecks(
             id: r.id,
             event_id: r.event_id,
             status: format!("{:?}", r.status),
-            trigger: r.trigger,
+            trigger: Some(r.trigger),
             revision: r.revision,
             error_msg: r.error_msg,
-            started_at: r.started_at.map(|t| t.to_rfc3339()),
+            started_at: Some(r.started_at.to_rfc3339()),
             completed_at: r.completed_at.map(|t| t.to_rfc3339()),
         })
         .collect();
@@ -388,12 +388,12 @@ pub async fn get_judge_batches(
         .map(|b| JudgeBatchDto {
             id: b.id,
             event_id: b.event_id,
-            round_id: b.round_id,
+            round_id: Some(b.round_id),
             total_tasks: b.total_tasks,
             completed_tasks: b.completed_tasks,
             failed_tasks: b.failed_tasks,
             status: format!("{:?}", b.status),
-            created_at: b.created_at.map(|t| t.to_rfc3339()),
+            created_at: Some(b.created_at.to_rfc3339()),
         })
         .collect();
 
