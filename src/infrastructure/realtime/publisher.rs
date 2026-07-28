@@ -82,6 +82,46 @@ impl EventPublisher for RecordingEventPublisher {
     }
 }
 
+/// In-process broadcast hub for WebSocket / SSE fans.
+///
+/// Subscribers receive clones of published events. Lagged receivers drop older
+/// messages (broadcast semantics). Suitable until a multi-node bus is needed.
+pub struct BroadcastEventPublisher {
+    tx: tokio::sync::broadcast::Sender<RealtimeEvent>,
+    seq: std::sync::atomic::AtomicU64,
+}
+
+impl BroadcastEventPublisher {
+    pub fn new(capacity: usize) -> Self {
+        let (tx, _) = tokio::sync::broadcast::channel(capacity.max(16));
+        Self {
+            tx,
+            seq: std::sync::atomic::AtomicU64::new(1),
+        }
+    }
+
+    pub fn subscribe(&self) -> tokio::sync::broadcast::Receiver<RealtimeEvent> {
+        self.tx.subscribe()
+    }
+
+    pub fn receiver_count(&self) -> usize {
+        self.tx.receiver_count()
+    }
+}
+
+#[async_trait]
+impl EventPublisher for BroadcastEventPublisher {
+    async fn publish(&self, mut event: RealtimeEvent) -> anyhow::Result<()> {
+        if event.sequence.is_none() {
+            let n = self.seq.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            event = event.with_sequence(n);
+        }
+        // Ignore "no receivers" — publish is fire-and-forget for realtime.
+        let _ = self.tx.send(event);
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -106,5 +146,21 @@ mod tests {
             .publish(RealtimeEvent::new(Uuid::nil(), "test", json!({})))
             .await
             .unwrap();
+    }
+
+    #[tokio::test]
+    async fn broadcast_publisher_delivers_to_subscriber() {
+        let hub = BroadcastEventPublisher::new(8);
+        let mut rx = hub.subscribe();
+        hub.publish(RealtimeEvent::new(
+            Uuid::nil(),
+            "round.started",
+            json!({"n": 1}),
+        ))
+        .await
+        .unwrap();
+        let got = rx.recv().await.unwrap();
+        assert_eq!(got.event_type, "round.started");
+        assert!(got.sequence.is_some());
     }
 }

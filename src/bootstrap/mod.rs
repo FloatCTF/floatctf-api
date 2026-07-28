@@ -18,9 +18,7 @@ use crate::{
     config::seed_default_settings,
     core::AppConfig,
     db,
-    infrastructure::{
-        audit::AuditService, database, docker, realtime::NoopEventPublisher, storage,
-    },
+    infrastructure::{audit::AuditService, database, docker, storage},
     log::LogService,
 };
 
@@ -89,9 +87,9 @@ pub async fn run() -> std::io::Result<()> {
     seed_default_settings(&db).await;
     let log_service = LogService::new(db.clone());
     let audit_service = AuditService::new(log_service.clone());
-    // WS hub not wired yet — Noop is safe; swap for WebSocketEventPublisher later.
+    // In-process broadcast hub (WS/SSE can subscribe later via AppState).
     let publisher: Arc<dyn crate::infrastructure::realtime::EventPublisher> =
-        Arc::new(NoopEventPublisher);
+        Arc::new(crate::infrastructure::realtime::BroadcastEventPublisher::new(256));
 
     // AWD host network runtime (shared by HTTP + scheduler).
     let awd_network: Arc<dyn crate::awd::infrastructure::network::AwdNetworkRuntime> =
@@ -201,17 +199,16 @@ pub async fn run() -> std::io::Result<()> {
 /// This is used both by the HTTP server and by integration tests.
 /// All route scopes are registered here, not scattered across modules.
 pub fn configure_all_routes(cfg: &mut web::ServiceConfig) {
-    // ── Jeopardy service routes (player-facing) ──
+    // ── Player + admin under /api (canonical paths) ──
     cfg.service(
         web::scope("/api")
             .configure(crate::api::service_config)
-            .service(web::scope("/admin").configure(crate::api::admin_config)),
+            .service(web::scope("/admin").configure(crate::api::admin_config))
+            // AWD player: /api/awd/...
+            .configure(crate::awd::api::player_routes),
     );
 
-    // ── AWD player routes ──
-    cfg.configure(crate::awd::api::player_routes);
-
-    // ── AWD internal routes (FlagServer / JudgeServer) ──
+    // ── AWD internal routes (FlagServer / JudgeServer): /internal/awd/... ──
     cfg.configure(crate::awd::api::internal_routes);
 }
 

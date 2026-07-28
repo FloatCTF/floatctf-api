@@ -2,4 +2,7 @@
 
 pub mod publisher;
 
-pub use publisher::{EventPublisher, NoopEventPublisher, RealtimeEvent, RecordingEventPublisher};
+pub use publisher::{
+    BroadcastEventPublisher, EventPublisher, NoopEventPublisher, RealtimeEvent,
+    RecordingEventPublisher,
+};
