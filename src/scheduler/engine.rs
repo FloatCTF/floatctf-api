@@ -1,7 +1,7 @@
 use crate::db::{WebDb, WebDocker, WebRustfs};
 use crate::entity::scheduled_tasks;
 use crate::log::LogService;
-use crate::scheduler::handlers;
+use crate::scheduler::TaskKey;
 use anyhow::{Result, anyhow};
 use async_trait::async_trait;
 use chrono::Utc;
@@ -20,9 +20,33 @@ use uuid::Uuid;
 
 #[async_trait]
 pub trait TaskHandler: Send + Sync {
-    fn task_key(&self) -> &'static str;
+    fn task_key(&self) -> TaskKey;
     fn trigger_type(&self) -> &'static str;
     async fn run(&self, task: scheduled_tasks::Model) -> anyhow::Result<()>;
+}
+
+#[derive(Clone, Default)]
+pub struct TaskRegistry {
+    handlers: HashMap<TaskKey, Arc<dyn TaskHandler>>,
+}
+
+impl TaskRegistry {
+    pub fn register(&mut self, handler: Arc<dyn TaskHandler>) -> Result<()> {
+        let key = handler.task_key();
+        if self.handlers.contains_key(&key) {
+            return Err(anyhow!("duplicate scheduled task handler: {key}"));
+        }
+        self.handlers.insert(key, handler);
+        Ok(())
+    }
+
+    pub fn get(&self, key: TaskKey) -> Option<&Arc<dyn TaskHandler>> {
+        self.handlers.get(&key)
+    }
+
+    pub fn contains(&self, key: TaskKey) -> bool {
+        self.handlers.contains_key(&key)
+    }
 }
 
 pub struct TaskScheduler {
@@ -30,7 +54,7 @@ pub struct TaskScheduler {
     docker: WebDocker,
     rustfs: WebRustfs,
     logger: LogService,
-    handlers: HashMap<String, Arc<dyn TaskHandler>>,
+    registry: TaskRegistry,
 }
 
 impl TaskScheduler {
@@ -40,12 +64,12 @@ impl TaskScheduler {
             docker,
             logger,
             rustfs,
-            handlers: HashMap::new(),
+            registry: TaskRegistry::default(),
         }
     }
 
-    pub async fn register_handler(&mut self, key: &str, handler: Arc<dyn TaskHandler>) {
-        self.handlers.insert(key.to_string(), handler);
+    pub fn register_handler(&mut self, handler: Arc<dyn TaskHandler>) -> Result<()> {
+        self.registry.register(handler)
     }
 
     pub async fn start_polling(self: Arc<Self>) {
@@ -124,26 +148,35 @@ impl TaskScheduler {
         // --- 执行阶段 with timeout and panic isolation ---
         info!("[Execute] 时间已到，精准触发: {}", task_key);
 
-        let result = if let Some(handler) = self.handlers.get(&task_key) {
-            // 60-second timeout for handler execution
-            match tokio::time::timeout(
-                std::time::Duration::from_secs(60),
-                handler.run(task.clone()),
-            )
-            .await
-            {
-                Ok(inner_result) => inner_result,
-                Err(_elapsed) => {
-                    error!("[Scheduler] 任务 '{}' 执行超时 (60s)", task_key);
-                    Err(anyhow!("Task execution timed out after 60s"))
+        let parsed_key = TaskKey::from_str(&task_key);
+        let result = if let Ok(parsed_key) = parsed_key {
+            if let Some(handler) = self.registry.get(parsed_key) {
+                // 60-second timeout for handler execution
+                match tokio::time::timeout(
+                    std::time::Duration::from_secs(60),
+                    handler.run(task.clone()),
+                )
+                .await
+                {
+                    Ok(inner_result) => inner_result,
+                    Err(_elapsed) => {
+                        error!("[Scheduler] 任务 '{}' 执行超时 (60s)", task_key);
+                        Err(anyhow!("Task execution timed out after 60s"))
+                    }
                 }
+            } else {
+                error!(
+                    "[Scheduler] 任务 '{}' 的 task_key '{}' 未注册处理器，标记为失败",
+                    task.task_name, task_key
+                );
+                Err(anyhow!("未注册处理器: {}", task_key))
             }
         } else {
             error!(
-                "[Scheduler] 任务 '{}' 的 task_key '{}' 未注册处理器，标记为失败",
+                "[Scheduler] 任务 '{}' 的 task_key '{}' 无效，标记为失败",
                 task.task_name, task_key
             );
-            Err(anyhow!("未注册处理器: {}", task_key))
+            Err(anyhow!("无效的任务 key: {}", task_key))
         };
 
         self.mark_done(task, result).await;
@@ -281,67 +314,34 @@ impl TaskScheduler {
             docker: self.docker.clone(),
             logger: self.logger.clone(),
             rustfs: self.rustfs.clone(),
-            handlers: self.handlers.clone(),
+            registry: self.registry.clone(),
         }
     }
 
-    pub async fn init_startup_handlers(&mut self) -> Result<()> {
-        let startup_tasks: Vec<(&str, &str, Arc<dyn TaskHandler>)> = vec![
+    pub async fn seed_startup_tasks(&self) -> Result<()> {
+        let startup_tasks: Vec<(&str, &str, TaskKey, &str)> = vec![
             (
                 "00000000-0000-0000-0000-000000000000",
                 "检查练习event",
-                Arc::new(handlers::CheckPraticeEventHandler {
-                    db: self.db.clone(),
-                }),
+                TaskKey::CheckPracticeEvent,
+                "startup",
             ),
             (
                 "00000000-0000-0000-0000-000000000001",
                 "实例清理",
-                Arc::new(handlers::CleanRunningInstancesHandler {
-                    db: self.db.clone(),
-                    docker: self.docker.clone(),
-                }),
+                TaskKey::CleanInstances,
+                "startup",
             ),
             (
                 "00000000-0000-0000-0000-000000000002",
                 "RUSTFS文件清理",
-                Arc::new(handlers::CleanUnusedRustFSFilesHandler {
-                    db: self.db.clone(),
-                    rustfs: self.rustfs.clone(),
-                }),
+                TaskKey::CleanRustfs,
+                "cron",
             ),
         ];
 
-        // Register AWD handlers (cron-type, not auto-created in DB)
-        let awd_handlers: Vec<Arc<dyn TaskHandler>> = vec![
-            Arc::new(crate::awd::scheduler::AwdRoundStartHandler {
-                db: self.db.clone(),
-                docker: self.docker.clone(),
-            }),
-            Arc::new(crate::awd::scheduler::AwdRoundEndHandler {
-                db: self.db.clone(),
-            }),
-            Arc::new(crate::awd::scheduler::AwdRoundGraceEndHandler {
-                db: self.db.clone(),
-            }),
-            Arc::new(crate::awd::scheduler::AwdArchiveCleanupHandler {
-                db: self.db.clone(),
-                docker: self.docker.clone(),
-            }),
-        ];
-
-        for handler in &awd_handlers {
-            let key = handler.task_key();
-            info!("[Init] Registering AWD handler: {}", key);
-            self.register_handler(key, handler.clone()).await;
-        }
-
-        for (id_str, name, handler) in startup_tasks {
+        for (id_str, name, key, trigger_type) in startup_tasks {
             let id = Uuid::parse_str(id_str).map_err(|_| anyhow!("无效的 UUID: {}", id_str))?;
-
-            // ✨ 修正 2：直接使用已经包装好的 Arc
-            let key = handler.task_key();
-            self.register_handler(key, handler.clone()).await;
 
             let exists = scheduled_tasks::Entity::find_by_id(id)
                 .one(self.db.get_ref())
@@ -354,7 +354,7 @@ impl TaskScheduler {
                     id: ActiveValue::Set(id),
                     task_name: ActiveValue::Set(name.to_string()),
                     task_key: ActiveValue::Set(key.to_string()),
-                    trigger_type: ActiveValue::Set(handler.trigger_type().to_string()),
+                    trigger_type: ActiveValue::Set(trigger_type.to_string()),
                     status: ActiveValue::Set("pending".to_string()),
                     created_at: ActiveValue::Set(Utc::now().into()),
                     updated_at: ActiveValue::Set(Utc::now().into()),
@@ -366,5 +366,66 @@ impl TaskScheduler {
             }
         }
         Ok(())
+    }
+
+    pub async fn validate_enabled_task_keys(&self) -> Result<()> {
+        let tasks = scheduled_tasks::Entity::find()
+            .filter(scheduled_tasks::Column::Enabled.eq(true))
+            .all(self.db.get_ref())
+            .await?;
+
+        let mut invalid = Vec::new();
+        for task in tasks {
+            match TaskKey::from_str(&task.task_key) {
+                Ok(key) if self.registry.contains(key) => {}
+                Ok(_) => invalid.push(format!("{} (not registered)", task.task_key)),
+                Err(_) => invalid.push(format!("{} (unknown)", task.task_key)),
+            }
+        }
+
+        if invalid.is_empty() {
+            Ok(())
+        } else {
+            Err(anyhow!(
+                "enabled scheduled tasks have invalid handlers: {}",
+                invalid.join(", ")
+            ))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct TestHandler;
+
+    #[async_trait]
+    impl TaskHandler for TestHandler {
+        fn task_key(&self) -> TaskKey {
+            TaskKey::AwdEventStart
+        }
+
+        fn trigger_type(&self) -> &'static str {
+            "once"
+        }
+
+        async fn run(&self, _task: scheduled_tasks::Model) -> anyhow::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn registry_rejects_duplicate_task_keys() {
+        let mut registry = TaskRegistry::default();
+        registry.register(Arc::new(TestHandler)).unwrap();
+
+        let error = registry.register(Arc::new(TestHandler)).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("duplicate scheduled task handler")
+        );
+        assert_eq!(registry.handlers.len(), 1);
     }
 }

@@ -1,23 +1,25 @@
 //! AWD scheduler handlers — integrates with the existing TaskScheduler.
 //!
 //! Task keys:
+//! - `awd.event.auto_precheck` — run the event precheck before start
+//! - `awd.event.start` — start a verified event
 //! - `awd.round.start` — start a new round
 //! - `awd.round.end` — end the current round (start grace period)
-//! - `awd.event.auto_precheck` — automatic T-1h precheck
+//! - `awd.round.grace_end` — complete a round after its grace period
 //! - `awd.archive.cleanup` — archive cleanup after retention period
 
 use crate::db::{WebDb, WebDocker};
 use crate::entity::scheduled_tasks;
-use crate::scheduler::TaskHandler;
+use crate::scheduler::{TaskHandler, TaskKey};
 use async_trait::async_trait;
-use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+use sea_orm::{ColumnTrait, EntityTrait};
 use serde::Deserialize;
-use tracing::{error, info, warn};
+use tracing::{info, warn};
 use uuid::Uuid;
 
 use crate::awd::{
-    domain::{AwdEventStatusExt, AwdPhaseExt},
-    repo::{event_repo, round_repo, judge_repo, ban_repo},
+    domain::AwdEventStatusExt,
+    repo::{event_repo, judge_repo, round_repo},
     service::event_service,
 };
 use crate::entity::sea_orm_active_enums::{AwdEventStatus, AwdPhase, RoundStatus};
@@ -28,6 +30,63 @@ struct RoundTaskPayload {
     event_id: Uuid,
 }
 
+fn event_id_from_task(task: &scheduled_tasks::Model) -> anyhow::Result<Uuid> {
+    let payload: RoundTaskPayload =
+        serde_json::from_value(task.payload.clone().unwrap_or_default())?;
+    Ok(payload.event_id)
+}
+
+/// Handler: Run the automatic precheck scheduled before an AWD event.
+pub struct AwdAutoPrecheckHandler {
+    pub db: WebDb,
+}
+
+#[async_trait]
+impl TaskHandler for AwdAutoPrecheckHandler {
+    fn task_key(&self) -> TaskKey {
+        TaskKey::AwdAutoPrecheck
+    }
+
+    fn trigger_type(&self) -> &'static str {
+        "once"
+    }
+
+    async fn run(&self, task: scheduled_tasks::Model) -> anyhow::Result<()> {
+        let event_id = event_id_from_task(&task)?;
+        info!("[AWD] Running automatic precheck for event {}", event_id);
+        crate::awd::service::precheck_service::run_precheck(
+            self.db.get_ref(),
+            event_id,
+            "scheduled",
+        )
+        .await?;
+        Ok(())
+    }
+}
+
+/// Handler: Start a verified AWD event at its scheduled start time.
+pub struct AwdEventStartHandler {
+    pub db: WebDb,
+}
+
+#[async_trait]
+impl TaskHandler for AwdEventStartHandler {
+    fn task_key(&self) -> TaskKey {
+        TaskKey::AwdEventStart
+    }
+
+    fn trigger_type(&self) -> &'static str {
+        "once"
+    }
+
+    async fn run(&self, task: scheduled_tasks::Model) -> anyhow::Result<()> {
+        let event_id = event_id_from_task(&task)?;
+        info!("[AWD] Starting scheduled event {}", event_id);
+        event_service::start_event(self.db.get_ref(), event_id).await?;
+        Ok(())
+    }
+}
+
 /// Handler: Start a new AWD round.
 pub struct AwdRoundStartHandler {
     pub db: WebDb,
@@ -36,8 +95,8 @@ pub struct AwdRoundStartHandler {
 
 #[async_trait]
 impl TaskHandler for AwdRoundStartHandler {
-    fn task_key(&self) -> &'static str {
-        "awd.round.start"
+    fn task_key(&self) -> TaskKey {
+        TaskKey::AwdRoundStart
     }
 
     fn trigger_type(&self) -> &'static str {
@@ -45,9 +104,7 @@ impl TaskHandler for AwdRoundStartHandler {
     }
 
     async fn run(&self, task: scheduled_tasks::Model) -> anyhow::Result<()> {
-        let payload: RoundTaskPayload =
-            serde_json::from_value(task.payload.clone().unwrap_or_default())?;
-        let event_id = payload.event_id;
+        let event_id = event_id_from_task(&task)?;
 
         info!("[AWD] Starting new round for event {}", event_id);
 
@@ -57,7 +114,10 @@ impl TaskHandler for AwdRoundStartHandler {
             .ok_or_else(|| anyhow::anyhow!("AWD event not found"))?;
 
         if !awd_event.status.is_active() {
-            warn!("[AWD] Event {} is not active, skipping round start", event_id);
+            warn!(
+                "[AWD] Event {} is not active, skipping round start",
+                event_id
+            );
             return Ok(());
         }
 
@@ -65,8 +125,8 @@ impl TaskHandler for AwdRoundStartHandler {
         if let Some(prev_round) = round_repo::find_active_round(self.db.get_ref(), event_id).await?
         {
             // Timeout pending judge tasks from previous round
-            let timed_out = judge_repo::timeout_pending_tasks(self.db.get_ref(), prev_round.id)
-                .await?;
+            let timed_out =
+                judge_repo::timeout_pending_tasks(self.db.get_ref(), prev_round.id).await?;
             info!(
                 "[AWD] Round {} ended. {} tasks timed out.",
                 prev_round.round_number, timed_out
@@ -93,8 +153,7 @@ impl TaskHandler for AwdRoundStartHandler {
         let phase_debug = format!("{:?}", phase);
 
         // Update event phase
-        crate::awd::repo::event_repo::update_phase(self.db.get_ref(), awd_event.id, phase)
-            .await?;
+        crate::awd::repo::event_repo::update_phase(self.db.get_ref(), awd_event.id, phase).await?;
 
         // Create new round (use the same phase value)
         let update_phase = if next_round_number == 1 {
@@ -104,8 +163,7 @@ impl TaskHandler for AwdRoundStartHandler {
         };
 
         let now = chrono::Utc::now();
-        let round_end =
-            now + chrono::Duration::seconds(awd_event.round_duration_secs as i64);
+        let round_end = now + chrono::Duration::seconds(awd_event.round_duration_secs as i64);
 
         let new_round = round_repo::create_round(
             self.db.get_ref(),
@@ -135,8 +193,8 @@ pub struct AwdRoundEndHandler {
 
 #[async_trait]
 impl TaskHandler for AwdRoundEndHandler {
-    fn task_key(&self) -> &'static str {
-        "awd.round.end"
+    fn task_key(&self) -> TaskKey {
+        TaskKey::AwdRoundEnd
     }
 
     fn trigger_type(&self) -> &'static str {
@@ -144,14 +202,11 @@ impl TaskHandler for AwdRoundEndHandler {
     }
 
     async fn run(&self, task: scheduled_tasks::Model) -> anyhow::Result<()> {
-        let payload: RoundTaskPayload =
-            serde_json::from_value(task.payload.clone().unwrap_or_default())?;
-        let event_id = payload.event_id;
+        let event_id = event_id_from_task(&task)?;
 
         info!("[AWD] Ending round for event {}", event_id);
 
-        let active_round = match round_repo::find_active_round(self.db.get_ref(), event_id).await?
-        {
+        let active_round = match round_repo::find_active_round(self.db.get_ref(), event_id).await? {
             Some(r) => r,
             None => {
                 warn!("[AWD] No active round for event {}", event_id);
@@ -163,7 +218,10 @@ impl TaskHandler for AwdRoundEndHandler {
         round_repo::update_round_status(self.db.get_ref(), active_round.id, RoundStatus::Grace)
             .await?;
 
-        info!("[AWD] Round {} in grace period for event {}", active_round.round_number, event_id);
+        info!(
+            "[AWD] Round {} in grace period for event {}",
+            active_round.round_number, event_id
+        );
 
         Ok(())
     }
@@ -176,8 +234,8 @@ pub struct AwdRoundGraceEndHandler {
 
 #[async_trait]
 impl TaskHandler for AwdRoundGraceEndHandler {
-    fn task_key(&self) -> &'static str {
-        "awd.round.grace_end"
+    fn task_key(&self) -> TaskKey {
+        TaskKey::AwdRoundGraceEnd
     }
 
     fn trigger_type(&self) -> &'static str {
@@ -185,33 +243,26 @@ impl TaskHandler for AwdRoundGraceEndHandler {
     }
 
     async fn run(&self, task: scheduled_tasks::Model) -> anyhow::Result<()> {
-        let payload: RoundTaskPayload =
-            serde_json::from_value(task.payload.clone().unwrap_or_default())?;
-        let event_id = payload.event_id;
+        let event_id = event_id_from_task(&task)?;
 
         info!("[AWD] Grace period ending for event {}", event_id);
 
         // Timeout any remaining pending tasks
-        let active_round = match round_repo::find_active_round(self.db.get_ref(), event_id).await?
-        {
+        let active_round = match round_repo::find_active_round(self.db.get_ref(), event_id).await? {
             Some(r) => r,
             None => return Ok(()),
         };
 
-        let timed_out = judge_repo::timeout_pending_tasks(self.db.get_ref(), active_round.id)
-            .await?;
+        let timed_out =
+            judge_repo::timeout_pending_tasks(self.db.get_ref(), active_round.id).await?;
         info!(
             "[AWD] Grace ended. {} tasks timed out for round {}.",
             timed_out, active_round.round_number
         );
 
         // Complete the round
-        round_repo::update_round_status(
-            self.db.get_ref(),
-            active_round.id,
-            RoundStatus::Completed,
-        )
-        .await?;
+        round_repo::update_round_status(self.db.get_ref(), active_round.id, RoundStatus::Completed)
+            .await?;
 
         Ok(())
     }
@@ -225,8 +276,8 @@ pub struct AwdArchiveCleanupHandler {
 
 #[async_trait]
 impl TaskHandler for AwdArchiveCleanupHandler {
-    fn task_key(&self) -> &'static str {
-        "awd.archive.cleanup"
+    fn task_key(&self) -> TaskKey {
+        TaskKey::AwdArchiveCleanup
     }
 
     fn trigger_type(&self) -> &'static str {
@@ -259,7 +310,7 @@ impl TaskHandler for AwdArchiveCleanupHandler {
             // TODO: Remove Docker networks, containers, WireGuard interfaces
             // For now, just mark as archived
             use sea_orm::{ActiveModelTrait, ActiveValue::Set};
-            let mut active: awd_events::ActiveModel = awd_events::ActiveModel {
+            let active: awd_events::ActiveModel = awd_events::ActiveModel {
                 id: Set(event.id),
                 status: Set(AwdEventStatus::Archived),
                 ..Default::default()
@@ -267,7 +318,10 @@ impl TaskHandler for AwdArchiveCleanupHandler {
             active.update(self.db.get_ref()).await?;
         }
 
-        info!("[AWD] Archive cleanup complete. {} events archived.", event_count);
+        info!(
+            "[AWD] Archive cleanup complete. {} events archived.",
+            event_count
+        );
         Ok(())
     }
 }

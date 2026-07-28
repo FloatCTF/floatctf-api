@@ -5,7 +5,7 @@ use crate::{
         sea_orm_active_enums::{EventType, InstanceStatus},
         users,
     },
-    scheduler::TaskHandler,
+    scheduler::{TaskHandler, TaskKey},
     strategies::event,
 };
 use async_trait::async_trait;
@@ -27,8 +27,8 @@ impl TaskHandler for CleanRunningInstancesHandler {
     fn trigger_type(&self) -> &'static str {
         "startup"
     }
-    fn task_key(&self) -> &'static str {
-        "CLEAN_INSTANCES"
+    fn task_key(&self) -> TaskKey {
+        TaskKey::CleanInstances
     }
     async fn run(&self, task: scheduled_tasks::Model) -> anyhow::Result<()> {
         info!("{} CleanRunningInstancesHandler", self.task_key());
@@ -71,8 +71,8 @@ impl TaskHandler for CheckPraticeEventHandler {
     fn trigger_type(&self) -> &'static str {
         "startup"
     }
-    fn task_key(&self) -> &'static str {
-        "CHECK_PRATICE_EVENT"
+    fn task_key(&self) -> TaskKey {
+        TaskKey::CheckPracticeEvent
     }
 
     async fn run(&self, task: scheduled_tasks::Model) -> anyhow::Result<()> {

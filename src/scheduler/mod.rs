@@ -1,3 +1,9 @@
 mod engine;
 mod handlers;
-pub use engine::{TaskHandler, TaskScheduler};
+mod task_key;
+
+pub use engine::{TaskHandler, TaskRegistry, TaskScheduler};
+pub use handlers::{
+    CheckPraticeEventHandler, CleanRunningInstancesHandler, CleanUnusedRustFSFilesHandler,
+};
+pub use task_key::TaskKey;

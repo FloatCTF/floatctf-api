@@ -3,6 +3,7 @@
 //! This module contains the startup logic previously in `main.rs`,
 //! exposed as a library function for integration testing.
 
+pub mod scheduler;
 pub mod state;
 
 use actix_cors::Cors;
@@ -11,7 +12,7 @@ use std::sync::Arc;
 use tracing::{error, info};
 use tracing_actix_web::TracingLogger;
 
-use crate::{awd::crypto::AwdCrypto, db, log::LogService, scheduler::TaskScheduler};
+use crate::{awd::crypto::AwdCrypto, db, log::LogService};
 
 pub use state::{AppState, AwdDependencies};
 
@@ -63,17 +64,14 @@ pub async fn run() -> std::io::Result<()> {
     let log_service = LogService::new(db.clone());
 
     // Initialize scheduler
-    let mut task_scheduler = TaskScheduler::new(
+    let task_scheduler = scheduler::build_task_scheduler(
         db.clone(),
         docker.clone(),
         rustfs.clone(),
         log_service.clone(),
-    );
-
-    task_scheduler
-        .init_startup_handlers()
-        .await
-        .expect("init startup handlers failed!");
+    )
+    .await
+    .expect("init startup handlers failed!");
 
     let task_scheduler_arc = std::sync::Arc::new(task_scheduler);
     task_scheduler_arc

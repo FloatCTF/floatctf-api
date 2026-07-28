@@ -1,0 +1,60 @@
+use std::sync::Arc;
+
+use anyhow::Result;
+use tracing::info;
+
+use crate::{
+    awd::scheduler::{
+        AwdArchiveCleanupHandler, AwdAutoPrecheckHandler, AwdEventStartHandler, AwdRoundEndHandler,
+        AwdRoundGraceEndHandler, AwdRoundStartHandler,
+    },
+    db::{WebDb, WebDocker, WebRustfs},
+    log::LogService,
+    scheduler::{
+        CheckPraticeEventHandler, CleanRunningInstancesHandler, CleanUnusedRustFSFilesHandler,
+        TaskHandler, TaskScheduler,
+    },
+};
+
+/// Build the scheduler and register every handler exactly once.
+pub async fn build_task_scheduler(
+    db: WebDb,
+    docker: WebDocker,
+    rustfs: WebRustfs,
+    logger: LogService,
+) -> Result<TaskScheduler> {
+    let mut scheduler = TaskScheduler::new(db.clone(), docker.clone(), rustfs.clone(), logger);
+
+    let handlers: Vec<Arc<dyn TaskHandler>> = vec![
+        Arc::new(CheckPraticeEventHandler { db: db.clone() }),
+        Arc::new(CleanRunningInstancesHandler {
+            db: db.clone(),
+            docker: docker.clone(),
+        }),
+        Arc::new(CleanUnusedRustFSFilesHandler {
+            db: db.clone(),
+            rustfs,
+        }),
+        Arc::new(AwdAutoPrecheckHandler { db: db.clone() }),
+        Arc::new(AwdEventStartHandler { db: db.clone() }),
+        Arc::new(AwdRoundStartHandler {
+            db: db.clone(),
+            docker: docker.clone(),
+        }),
+        Arc::new(AwdRoundEndHandler { db: db.clone() }),
+        Arc::new(AwdRoundGraceEndHandler { db: db.clone() }),
+        Arc::new(AwdArchiveCleanupHandler { db, docker }),
+    ];
+
+    for handler in handlers {
+        info!(
+            "[Init] Registering scheduler handler: {}",
+            handler.task_key()
+        );
+        scheduler.register_handler(handler)?;
+    }
+
+    scheduler.seed_startup_tasks().await?;
+    scheduler.validate_enabled_task_keys().await?;
+    Ok(scheduler)
+}
