@@ -241,35 +241,6 @@ pub async fn adjust_score(
 
 // ── GameBox Management ──
 
-/// POST /api/admin/awd/events/{event_id}/gameboxes/{instance_id}/reset
-#[post("/awd/events/{event_id}/gameboxes/{instance_id}/reset")]
-pub async fn admin_reset_gamebox(
-    _admin: SuperAdminJwtGuard,
-    ctx: ReqCtx,
-    path: web::Path<(Uuid, Uuid)>,
-) -> UniResult<()> {
-    let (event_id, instance_id) = path.into_inner();
-
-    let instance = gamebox_repo::find_instance_by_id(ctx.db.get_ref(), instance_id)
-        .await
-        .map_err(|e| UniError::DatabaseError(e.to_string()))?
-        .ok_or_else(|| UniError::NotFound("Instance not found".into()))?;
-
-    // Admin reset is always free
-    gamebox_service::reset_gamebox(
-        ctx.db.get_ref(),
-        event_id,
-        instance_id,
-        instance.team_id,
-        Uuid::nil(), // system action
-        true,        // free reset
-    )
-    .await
-    .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
-
-    UniResponse::ok_none().into()
-}
-
 // ── Deployment ──
 
 /// POST /api/admin/awd/events/{event_id}/deploy
@@ -342,7 +313,7 @@ pub async fn run_precheck(
 
 /// POST /api/admin/awd/events/{event_id}/gameboxes/{instance_id}/reset
 #[post("/awd/events/{event_id}/gameboxes/{instance_id}/reset")]
-pub async fn admin_reset_gamebox_v2(
+pub async fn admin_reset_gamebox(
     _admin: SuperAdminJwtGuard,
     ctx: ReqCtx,
     path: web::Path<(Uuid, Uuid)>,
@@ -371,7 +342,7 @@ pub async fn get_prechecks(
     _admin: SuperAdminJwtGuard,
     ctx: ReqCtx,
     path: web::Path<Uuid>,
-) -> UniResult<Vec<crate::entity::awd_precheck_runs::Model>> {
+) -> UniResult<Vec<PrecheckRunDto>> {
     let event_id = path.into_inner();
     let runs = crate::entity::awd_precheck_runs::Entity::find()
         .filter(crate::entity::awd_precheck_runs::Column::EventId.eq(event_id))
@@ -379,7 +350,22 @@ pub async fn get_prechecks(
         .all(ctx.db.get_ref())
         .await
         .map_err(|e| UniError::DatabaseError(e.to_string()))?;
-    UniResponse::ok(runs.into()).into()
+
+    let dtos: Vec<PrecheckRunDto> = runs
+        .into_iter()
+        .map(|r| PrecheckRunDto {
+            id: r.id,
+            event_id: r.event_id,
+            status: format!("{:?}", r.status),
+            trigger: r.trigger,
+            revision: r.revision,
+            error_msg: r.error_msg,
+            started_at: r.started_at.map(|t| t.to_rfc3339()),
+            completed_at: r.completed_at.map(|t| t.to_rfc3339()),
+        })
+        .collect();
+
+    UniResponse::ok(dtos.into()).into()
 }
 
 /// GET /api/admin/awd/events/{event_id}/judge
@@ -388,7 +374,7 @@ pub async fn get_judge_batches(
     _admin: SuperAdminJwtGuard,
     ctx: ReqCtx,
     path: web::Path<Uuid>,
-) -> UniResult<Vec<crate::entity::awd_judge_batches::Model>> {
+) -> UniResult<Vec<JudgeBatchDto>> {
     let event_id = path.into_inner();
     let batches = crate::entity::awd_judge_batches::Entity::find()
         .filter(crate::entity::awd_judge_batches::Column::EventId.eq(event_id))
@@ -396,7 +382,22 @@ pub async fn get_judge_batches(
         .all(ctx.db.get_ref())
         .await
         .map_err(|e| UniError::DatabaseError(e.to_string()))?;
-    UniResponse::ok(batches.into()).into()
+
+    let dtos: Vec<JudgeBatchDto> = batches
+        .into_iter()
+        .map(|b| JudgeBatchDto {
+            id: b.id,
+            event_id: b.event_id,
+            round_id: b.round_id,
+            total_tasks: b.total_tasks,
+            completed_tasks: b.completed_tasks,
+            failed_tasks: b.failed_tasks,
+            status: format!("{:?}", b.status),
+            created_at: b.created_at.map(|t| t.to_rfc3339()),
+        })
+        .collect();
+
+    UniResponse::ok(dtos.into()).into()
 }
 
 /// POST /api/admin/awd/events/{event_id}/archive

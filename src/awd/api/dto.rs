@@ -142,3 +142,29 @@ pub struct PrecheckResponse {
     pub container_check: Option<serde_json::Value>,
     pub network_check: Option<serde_json::Value>,
 }
+
+// ── Additional response DTOs ──
+
+#[derive(Debug, Serialize)]
+pub struct PrecheckRunDto {
+    pub id: Uuid,
+    pub event_id: Uuid,
+    pub status: String,
+    pub trigger: Option<String>,
+    pub revision: Option<String>,
+    pub error_msg: Option<String>,
+    pub started_at: Option<String>,
+    pub completed_at: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct JudgeBatchDto {
+    pub id: Uuid,
+    pub event_id: Uuid,
+    pub round_id: Option<Uuid>,
+    pub total_tasks: i32,
+    pub completed_tasks: i32,
+    pub failed_tasks: i32,
+    pub status: String,
+    pub created_at: Option<String>,
+}

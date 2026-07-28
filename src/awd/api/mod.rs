@@ -24,7 +24,6 @@ pub fn admin_routes(cfg: &mut web::ServiceConfig) {
             .service(admin::admin_reset_gamebox)
             .service(admin::deploy_awd_event)
             .service(admin::run_precheck)
-            .service(admin::admin_reset_gamebox_v2)
             .service(admin::get_prechecks)
             .service(admin::get_judge_batches)
             .service(admin::archive_event)
