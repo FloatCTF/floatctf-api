@@ -79,7 +79,8 @@ pub fn render_hardening_rules(
     _wg_cidr: &Ipv4Cidr,
     flagserver_ip: &str,
     judgeserver_ip: &str,
-    team_subnets: &[(String, String)], // (team_id, subnet_cidr)
+    // (team_id, gamebox_subnet, wireguard_subnet) — players reach GameBoxes from WG subnet.
+    team_subnets: &[(String, String, String)],
 ) -> RenderedRules {
     let chains = ChainNames::for_event(event_id);
     let mut rules = Vec::new();
@@ -101,12 +102,13 @@ pub fn render_hardening_rules(
         gamebox_cidr.to_string()
     ));
 
-    // Allow players → their own team's GameBox (SSH)
-    for (team_id, subnet) in team_subnets {
+    // Allow players (team WireGuard /24) → their own team's GameBox subnet.
+    // Ban chain can still DROP for banned teams (jump target).
+    for (team_id, gamebox_subnet, wg_subnet) in team_subnets {
         let ban_chain = ChainNames::ban_chain(event_id, team_id);
         rules.push(format!(
-            "-A {} -s {}/32 -d {} -j {}",
-            chains.hardening, "TODO-player-ip", subnet, ban_chain
+            "-A {} -s {} -d {} -j {}",
+            chains.hardening, wg_subnet, gamebox_subnet, ban_chain
         ));
     }
 
@@ -198,12 +200,14 @@ pub fn render_hardening_rules(
 pub fn render_attack_rules(
     event_id: &str,
     gamebox_cidr: &Ipv4Cidr,
-    _wg_cidr: &Ipv4Cidr,
+    wg_cidr: &Ipv4Cidr,
     flagserver_ip: &str,
     judgeserver_ip: &str,
 ) -> RenderedRules {
     let chains = ChainNames::for_event(event_id);
     let mut rules = Vec::new();
+    let wg = wg_cidr.to_string();
+    let gb = gamebox_cidr.to_string();
 
     rules.push(format!(":{} -", chains.allow));
 
@@ -214,44 +218,31 @@ pub fn render_attack_rules(
     ));
 
     // Allow all GameBox ↔ GameBox
-    rules.push(format!(
-        "-A {} -s {} -d {} -j ACCEPT",
-        chains.allow,
-        gamebox_cidr.to_string(),
-        gamebox_cidr.to_string()
-    ));
+    rules.push(format!("-A {} -s {} -d {} -j ACCEPT", chains.allow, gb, gb));
 
     // Allow GameBox → FlagServer
     rules.push(format!(
         "-A {} -s {} -d {} -j ACCEPT",
-        chains.allow,
-        gamebox_cidr.to_string(),
-        flagserver_ip
+        chains.allow, gb, flagserver_ip
     ));
 
     // Block GameBox → JudgeServer
     rules.push(format!(
         "-A {} -s {} -d {} -j DROP",
-        chains.allow,
-        gamebox_cidr.to_string(),
-        judgeserver_ip
+        chains.allow, gb, judgeserver_ip
     ));
 
-    // Allow players → all GameBoxes (SSH)
-    rules.push(format!(
-        "-A {} -s 0.0.0.0/0 -d {} -j ACCEPT",
-        chains.allow,
-        gamebox_cidr.to_string()
-    ));
+    // Players on WireGuard subnet → all GameBoxes (attack phase open)
+    rules.push(format!("-A {} -s {} -d {} -j ACCEPT", chains.allow, wg, gb));
 
-    // Block players → FlagServer/JudgeServer
+    // Block players (WG) → FlagServer/JudgeServer
     rules.push(format!(
-        "-A {} -s 0.0.0.0/0 -d {} -j DROP",
-        chains.allow, flagserver_ip
+        "-A {} -s {} -d {} -j DROP",
+        chains.allow, wg, flagserver_ip
     ));
     rules.push(format!(
-        "-A {} -s 0.0.0.0/0 -d {} -j DROP",
-        chains.allow, judgeserver_ip
+        "-A {} -s {} -d {} -j DROP",
+        chains.allow, wg, judgeserver_ip
     ));
 
     rules.push(format!("-A {} -j RETURN", chains.allow));
@@ -317,6 +308,44 @@ pub fn render_ban_rules(event_id: &str, team_id: &str, team_subnet: &str) -> Ren
     RenderedRules {
         iptables_restore_input: output,
         description: format!("Ban rules for team {}", short_hash(team_id)),
+    }
+}
+
+/// Merge multiple per-event rule renders into a single atomic iptables-restore input.
+///
+/// Prevents one event's restore from wiping another event's FCTF-* chains.
+/// Each input should be a complete `*filter ... COMMIT` blob from `render_*`.
+pub fn merge_rendered_rules(parts: &[RenderedRules]) -> RenderedRules {
+    if parts.is_empty() {
+        return RenderedRules {
+            iptables_restore_input: "*filter\nCOMMIT\n".to_string(),
+            description: "empty multi-event rules".into(),
+        };
+    }
+    if parts.len() == 1 {
+        return parts[0].clone();
+    }
+
+    let mut body_lines: Vec<String> = Vec::new();
+    let mut descs: Vec<String> = Vec::new();
+    for p in parts {
+        descs.push(p.description.clone());
+        for line in p.iptables_restore_input.lines() {
+            let t = line.trim();
+            if t.is_empty() || t == "*filter" || t == "COMMIT" {
+                continue;
+            }
+            body_lines.push(line.to_string());
+        }
+    }
+    // Deduplicate identical chain/rule lines while preserving order.
+    let mut seen = std::collections::HashSet::new();
+    body_lines.retain(|l| seen.insert(l.clone()));
+
+    let output = format!("*filter\n{}\nCOMMIT\n", body_lines.join("\n"));
+    RenderedRules {
+        iptables_restore_input: output,
+        description: format!("merged: {}", descs.join(" | ")),
     }
 }
 
@@ -395,5 +424,20 @@ mod tests {
         let ban = ChainNames::ban_chain("event1", "team1");
         assert!(ban.starts_with("FCTF-B-"));
         assert!(ban.len() <= 28);
+    }
+
+    #[test]
+    fn test_merge_rendered_rules_keeps_both_events() {
+        let cidr = Ipv4Cidr::parse("10.0.0.0/16").unwrap();
+        let wg = Ipv4Cidr::parse("10.1.0.0/16").unwrap();
+        let a = render_pause_rules("event-a", &cidr);
+        let b = render_attack_rules("event-b", &cidr, &wg, "10.0.0.1", "10.0.0.2");
+        let m = merge_rendered_rules(&[a, b]);
+        assert!(m.iptables_restore_input.starts_with("*filter"));
+        assert!(m.iptables_restore_input.contains("COMMIT"));
+        // Both event chain hashes should appear.
+        assert!(m.iptables_restore_input.contains(&short_hash("event-a")));
+        assert!(m.iptables_restore_input.contains(&short_hash("event-b")));
+        assert_eq!(m.iptables_restore_input.matches("COMMIT").count(), 1);
     }
 }

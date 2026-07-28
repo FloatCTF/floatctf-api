@@ -21,7 +21,8 @@ pub fn render_rules_for_phase(
     wg_cidr: &Ipv4Cidr,
     flagserver_ip: &str,
     judgeserver_ip: &str,
-    team_subnets: &[(String, String)],
+    // (team_id, gamebox_subnet, wireguard_subnet)
+    team_subnets: &[(String, String, String)],
 ) -> RenderedRules {
     match phase {
         AwdPhase::Hardening => firewall::render_hardening_rules(
@@ -43,13 +44,12 @@ pub fn render_rules_for_phase(
     }
 }
 
-/// Render and apply the network policy for the event's current (or given) phase.
-pub async fn apply_phase_policy(
+/// Collect rendered rules for one event at a given phase.
+async fn render_event_rules(
     db: &DatabaseConnection,
-    network: &dyn AwdNetworkRuntime,
     event_id: Uuid,
     phase: AwdPhase,
-) -> AwdResult<()> {
+) -> AwdResult<RenderedRules> {
     let awd_event = event_repo::find_by_event_id(db, event_id)
         .await
         .map_err(|e| AwdError::Database(e.to_string()))?
@@ -65,12 +65,12 @@ pub async fn apply_phase_policy(
         .all(db)
         .await
         .map_err(|e| AwdError::Database(e.to_string()))?;
-    let team_subnets: Vec<(String, String)> = team_nets
+    let team_subnets: Vec<(String, String, String)> = team_nets
         .into_iter()
-        .map(|t| (t.team_id.to_string(), t.gamebox_subnet))
+        .map(|t| (t.team_id.to_string(), t.gamebox_subnet, t.wireguard_subnet))
         .collect();
 
-    let rules = render_rules_for_phase(
+    Ok(render_rules_for_phase(
         &event_id.to_string(),
         phase,
         &gamebox_cidr,
@@ -78,7 +78,48 @@ pub async fn apply_phase_policy(
         &awd_event.flagserver_ip,
         &awd_event.judgeserver_ip,
         &team_subnets,
-    );
+    ))
+}
+
+/// Render and apply network policy for `event_id` at `phase`, merging all other
+/// active events so a single-event restore never wipes sibling FCTF chains.
+pub async fn apply_phase_policy(
+    db: &DatabaseConnection,
+    network: &dyn AwdNetworkRuntime,
+    event_id: Uuid,
+    phase: AwdPhase,
+) -> AwdResult<()> {
+    let awd_event = event_repo::find_by_event_id(db, event_id)
+        .await
+        .map_err(|e| AwdError::Database(e.to_string()))?
+        .ok_or_else(|| AwdError::NotFound("AWD event not found".into()))?;
+
+    let mut parts: Vec<RenderedRules> = Vec::new();
+
+    // Primary event at the requested phase (may not yet be reflected in DB).
+    parts.push(render_event_rules(db, event_id, phase).await?);
+
+    // Sibling Running/Paused events keep their current phase rules.
+    let actives = event_repo::find_active_events(db)
+        .await
+        .map_err(|e| AwdError::Database(e.to_string()))?;
+    for other in actives {
+        if other.event_id == event_id {
+            continue;
+        }
+        match render_event_rules(db, other.event_id, other.phase.clone()).await {
+            Ok(r) => parts.push(r),
+            Err(e) => {
+                tracing::warn!(
+                    event_id = %other.event_id,
+                    "skip sibling event rules in multi-event merge: {}",
+                    e
+                );
+            }
+        }
+    }
+
+    let rules = firewall::merge_rendered_rules(&parts);
 
     if let Err(e) = network
         .apply_policy(EventNetworkPolicy {

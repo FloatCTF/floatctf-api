@@ -19,17 +19,45 @@ pub async fn get_scoreboard(
     let mut scores = Vec::new();
 
     for (team_id, team_name) in team_names {
-        let attack = score_repo::team_total_score(db, event_id, *team_id)
-            .await
-            .map_err(|e| AwdError::Database(e.to_string()))?;
+        let attack = score_repo::team_score_for_types(
+            db,
+            event_id,
+            *team_id,
+            &[ScoreEventType::Attack, ScoreEventType::FirstBonus],
+        )
+        .await
+        .map_err(|e| AwdError::Database(e.to_string()))?;
 
-        // For MVP, we return total_score == attack_score (defense tracked separately)
+        // Defense: SLA fix rewards and down penalties (and victim losses on own boxes).
+        let defense = score_repo::team_score_for_types(
+            db,
+            event_id,
+            *team_id,
+            &[
+                ScoreEventType::JudgeFix,
+                ScoreEventType::JudgeDown,
+                ScoreEventType::VictimLoss,
+            ],
+        )
+        .await
+        .map_err(|e| AwdError::Database(e.to_string()))?;
+
+        let penalties = score_repo::team_score_for_types(
+            db,
+            event_id,
+            *team_id,
+            &[ScoreEventType::ResetPenalty, ScoreEventType::Adjustment],
+        )
+        .await
+        .map_err(|e| AwdError::Database(e.to_string()))?;
+
+        let total = attack + defense + penalties;
         scores.push(TeamScore {
             team_id: *team_id,
             team_name: team_name.clone(),
             attack_score: attack,
-            defense_score: 0, // TODO: sum defense scores separately
-            total_score: attack,
+            defense_score: defense,
+            total_score: total,
             rank: 0, // assigned after sorting
         });
     }

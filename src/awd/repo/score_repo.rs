@@ -53,6 +53,25 @@ pub async fn team_total_score(
     Ok(scores.iter().map(|s| s.delta).sum())
 }
 
+/// Sum deltas for a team filtered by score event types.
+pub async fn team_score_for_types(
+    db: &DatabaseConnection,
+    event_id: Uuid,
+    team_id: Uuid,
+    types: &[ScoreEventType],
+) -> Result<i64, sea_orm::DbErr> {
+    if types.is_empty() {
+        return Ok(0);
+    }
+    let scores = awd_score_events::Entity::find()
+        .filter(awd_score_events::Column::EventId.eq(event_id))
+        .filter(awd_score_events::Column::TeamId.eq(team_id))
+        .filter(awd_score_events::Column::EventType.is_in(types.iter().cloned()))
+        .all(db)
+        .await?;
+    Ok(scores.iter().map(|s| s.delta).sum())
+}
+
 pub async fn find_score_events_by_team(
     db: &DatabaseConnection,
     event_id: Uuid,

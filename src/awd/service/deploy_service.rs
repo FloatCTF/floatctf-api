@@ -13,14 +13,13 @@ use crate::awd::{
     AwdError, AwdResult,
     crypto::{AwdCrypto, EncryptedBlob},
     domain::{AwdEventStatusExt, Ipv4Cidr},
-    infrastructure::network::{AwdNetworkRuntime, EventNetworkPolicy, WireGuardDesiredState},
+    infrastructure::network::{AwdNetworkRuntime, WireGuardDesiredState},
     repo::event_repo,
-    system::firewall,
 };
 use crate::entity::{
     awd_events, awd_gamebox_instances, awd_gamebox_templates, awd_runtime_resources,
     awd_team_networks, event_teams,
-    sea_orm_active_enums::{AwdEventStatus, GameboxStatus},
+    sea_orm_active_enums::{AwdEventStatus, AwdPhase, GameboxStatus},
 };
 use fcmc::{AwdContainerRuntime, EventNetworkSpec, GameBoxSpec, InfrastructureContainerSpec};
 
@@ -527,41 +526,17 @@ async fn ensure_wireguard(
 async fn ensure_hardening_firewall(
     db: &DatabaseConnection,
     network: &dyn AwdNetworkRuntime,
-    awd_event: &awd_events::Model,
+    _awd_event: &awd_events::Model,
     event_id: Uuid,
 ) -> AwdResult<()> {
-    let gamebox_cidr = Ipv4Cidr::parse(&awd_event.gamebox_cidr)
-        .map_err(|e| AwdError::Validation(e.to_string()))?;
-    let wg_cidr = Ipv4Cidr::parse(&awd_event.wireguard_cidr)
-        .map_err(|e| AwdError::Validation(e.to_string()))?;
-
-    let team_nets = awd_team_networks::Entity::find()
-        .filter(awd_team_networks::Column::EventId.eq(event_id))
-        .all(db)
-        .await
-        .map_err(|e| AwdError::Database(e.to_string()))?;
-
-    let team_subnets: Vec<(String, String)> = team_nets
-        .into_iter()
-        .map(|t| (t.team_id.to_string(), t.gamebox_subnet))
-        .collect();
-
-    let rules = firewall::render_hardening_rules(
-        &event_id.to_string(),
-        &gamebox_cidr,
-        &wg_cidr,
-        &awd_event.flagserver_ip,
-        &awd_event.judgeserver_ip,
-        &team_subnets,
-    );
-
-    network
-        .apply_policy(EventNetworkPolicy {
-            event_id,
-            rules,
-            dry_run: false,
-        })
-        .await?;
+    // Multi-event merge so deploy does not wipe sibling event chains.
+    crate::awd::service::network_policy_service::apply_phase_policy(
+        db,
+        network,
+        event_id,
+        AwdPhase::Hardening,
+    )
+    .await?;
 
     info!(
         "[Deploy] Hardening firewall policy applied for {}",
