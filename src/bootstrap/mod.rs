@@ -13,12 +13,12 @@ use tracing::{error, info};
 use tracing_actix_web::TracingLogger;
 
 use crate::{
-    config::seed_default_settings,
     core::AppConfig,
     core::security::jwt,
-    db,
-    infrastructure::{audit::AuditService, database, docker, storage},
-    log::LogService,
+    infrastructure::{
+        LogService, WebDb, WebDocker, WebRustfs, audit::AuditService, database, docker,
+        seed_default_settings, storage,
+    },
     modules::event::EventModuleRegistry,
     modules::event::awd_team::crypto::AwdCrypto,
 };
@@ -60,7 +60,7 @@ pub async fn run() -> std::io::Result<()> {
     jwt::configure_jwt_secret(config.auth.jwt_secret.clone());
 
     // Infrastructure
-    let db: db::WebDb = match database::connect(&config.database).await {
+    let db: WebDb = match database::connect(&config.database).await {
         Ok(db) => web::Data::new(db),
         Err(e) => {
             error!("init db failed: {}", e);
@@ -68,7 +68,7 @@ pub async fn run() -> std::io::Result<()> {
         }
     };
 
-    let docker: db::WebDocker = match docker::connect(&config.docker).await {
+    let docker: WebDocker = match docker::connect(&config.docker).await {
         Ok(docker) => web::Data::new(docker),
         Err(e) => {
             error!("init docker failed: {}", e);
@@ -76,7 +76,7 @@ pub async fn run() -> std::io::Result<()> {
         }
     };
 
-    let rustfs: db::WebRustfs = match storage::connect(&config.storage).await {
+    let rustfs: WebRustfs = match storage::connect(&config.storage).await {
         Ok(rustfs) => web::Data::new(rustfs),
         Err(e) => {
             error!("init rustfs failed: {}", e);

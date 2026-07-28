@@ -9,14 +9,13 @@ use sea_orm::{
 use uuid::Uuid;
 
 use crate::{
-    api::{UniError, UniResponse, UniResult, extractor::auth::SuperAdminJwtGuard},
+    api::{prelude::*, UniError, UniResponse, UniResult, extractor::auth::SuperAdminJwtGuard},
     modules::event::awd_team::{
         domain::AwdEventStatusExt,
         repo::{ban_repo, event_repo, round_repo},
         service::{event_service, score_service},
     },
-    prelude::*,
-};
+    };
 
 use super::dto::*;
 

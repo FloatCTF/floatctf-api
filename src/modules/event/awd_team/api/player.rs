@@ -5,14 +5,13 @@ use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 use uuid::Uuid;
 
 use crate::{
-    api::{UniError, UniResponse, UniResult, extractor::auth::UserJwtGuard},
+    api::{prelude::*, UniError, UniResponse, UniResult, extractor::auth::UserJwtGuard},
     modules::event::awd_team::{
         repo::{gamebox_repo, round_repo},
         service::{flag_service, gamebox_service, score_service, submission_service},
     },
     modules::event::common::infrastructure::event_repository as repo,
-    prelude::*,
-};
+    };
 
 use super::dto::*;
 
@@ -246,7 +245,7 @@ pub async fn get_wireguard_config(
         .map_err(|e| UniError::DatabaseError(e.to_string()))?
         .ok_or_else(|| UniError::NotFound("Team network not configured".into()))?;
 
-    let endpoint_host = crate::config::get_setting(ctx.db.get_ref(), "NODE_IP")
+    let endpoint_host = crate::infrastructure::settings::get_setting(ctx.db.get_ref(), "NODE_IP")
         .await
         .unwrap_or_else(|_| "127.0.0.1".to_string());
 

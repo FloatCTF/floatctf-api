@@ -7,7 +7,6 @@ use crate::api::extractor::auth::{SuperAdminJwtGuard, UserJwtGuard};
 use crate::api::prelude::*;
 use crate::api::{FilterMapping, admin::dto::DeleteItemsRequest, sea_orm_utils::query_query};
 use crate::entity::users;
-use crate::prelude::*;
 use argon2::{
     Argon2,
     password_hash::{PasswordHasher, SaltString, rand_core::OsRng},

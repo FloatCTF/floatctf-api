@@ -2,10 +2,9 @@
 
 use crate::api::dto::{ChallengesDto, map_dto_vec};
 use crate::{
-    api::{FilterMapping, admin::dto::DeleteItemsRequest, prelude::*, sea_orm_utils::query_query},
+    api::{prelude::*, FilterMapping, admin::dto::DeleteItemsRequest, sea_orm_utils::query_query},
     entity::{challenges, prelude::Challenges},
-    prelude::*,
-};
+    };
 
 use sea_orm::Condition;
 use std::str::FromStr;

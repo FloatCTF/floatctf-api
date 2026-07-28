@@ -11,7 +11,7 @@ use tracing::warn;
 use uuid::Uuid;
 
 use crate::{
-    config::get_setting,
+    infrastructure::settings::get_setting,
     entity::{challenges, instances, sea_orm_active_enums::InstanceStatus, users},
 };
 

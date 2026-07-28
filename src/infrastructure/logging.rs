@@ -1,12 +1,12 @@
+//! Request/audit logging service (`LogService` / `WebLog`).
+
 use sea_orm::{ActiveModelTrait, ActiveValue::Set};
 use serde_json::Value;
 use tracing::error;
 use uuid::Uuid;
 
-use crate::{
-    db::WebDb,
-    entity::{event_logs, events, logs},
-};
+use crate::entity::{event_logs, events, logs};
+use crate::infrastructure::WebDb;
 
 #[derive(Clone, Debug)]
 pub struct LogService {

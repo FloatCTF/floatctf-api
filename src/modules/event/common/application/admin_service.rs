@@ -17,8 +17,8 @@ use uuid::Uuid;
 use zip::write::FileOptions;
 
 use crate::{
-    api::{FilterMapping, UniError},
-    db::{WebDb, WebRustfs},
+    api::{prelude::*, FilterMapping, UniError},
+    infrastructure::{WebDb, WebRustfs},
     entity::{
         challenges, event_challenge_solves, event_challenges, event_team_members, event_teams,
         event_users, event_writeup, events,

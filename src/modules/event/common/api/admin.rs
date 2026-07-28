@@ -2,11 +2,10 @@
 
 use crate::api::dto::{EventsDto, map_dto_vec};
 use crate::{
-    api::{admin::dto::DeleteItemsRequest, prelude::*, sea_orm_utils::query_query},
+    api::{prelude::*, admin::dto::DeleteItemsRequest, sea_orm_utils::query_query},
     entity::events,
     modules::event::common::application::admin_service::{self as svc},
-    prelude::*,
-};
+    };
 
 // Re-export DTOs so external imports of admin event types keep working.
 pub use crate::modules::event::common::application::admin_service::{

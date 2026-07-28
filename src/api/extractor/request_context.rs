@@ -1,10 +1,11 @@
-pub use crate::db::{WebDb, WebDocker, WebRustfs};
-pub use crate::log::WebLog;
-use actix_web::FromRequest;
-pub use actix_web::HttpRequest;
-pub use serde_json::json;
-pub use tracing::{debug, error, info, trace, warn};
+//! Request-scoped application context extractor (`ReqCtx`).
 
+use actix_web::FromRequest;
+use actix_web::HttpRequest;
+
+use crate::infrastructure::{WebDb, WebDocker, WebLog, WebRustfs};
+
+/// Bundled request dependencies extracted from Actix app data.
 pub struct ReqCtx {
     pub db: WebDb,
     pub docker: WebDocker,

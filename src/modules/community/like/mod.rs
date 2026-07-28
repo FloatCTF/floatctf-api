@@ -1,10 +1,9 @@
 //! Discussion like / unlike handlers — `/api/discussions/{id}/like`.
 
+use crate::api::prelude::*;
 use crate::{
-    api::prelude::*,
     entity::{discussion_likes, discussions},
-    prelude::*,
-};
+    };
 
 /// POST /api/discussions/{discussion_id}/like
 #[post("/{discussion_id}/like")]

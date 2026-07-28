@@ -1,5 +1,7 @@
-//! Actix request extractors (auth guards, future ReqCtx/pagination).
+//! Actix request extractors (auth guards, request context).
 
 pub mod auth;
+pub mod request_context;
 
 pub use auth::{SuperAdminJwtGuard, UserJwtGuard};
+pub use request_context::ReqCtx;

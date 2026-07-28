@@ -15,7 +15,7 @@ use crate::modules::event::jeopardy::{
     domain::{policy::JeopardyModePolicy, scoreboard::ScoreboardItem, trend::TrendItem},
     submit_practice,
 };
-use crate::{db::WebDb, entity::events};
+use crate::{infrastructure::WebDb, entity::events};
 
 use super::policy::JeopardyPracticePolicy;
 
@@ -57,7 +57,7 @@ impl JeopardyPracticeServices {
     pub async fn launch_instance(
         &self,
         db: &WebDb,
-        docker: &crate::db::WebDocker,
+        docker: &crate::infrastructure::WebDocker,
         challenge_id: Uuid,
         user_id: Uuid,
     ) -> Result<instances::Model> {

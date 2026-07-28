@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::log::LogService;
+use crate::infrastructure::logging::LogService;
 
 /// High-value operations that should always leave an audit trail.
 #[derive(Debug, Clone, Copy)]

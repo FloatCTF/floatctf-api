@@ -4,6 +4,7 @@
 //! Tokens are stored encrypted in `awd_events` and verified via constant-time
 //! re-encryption comparison (no decryption needed).
 
+use crate::api::prelude::*;
 use actix_web::{FromRequest, HttpRequest, web};
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 use std::future::Future;
@@ -11,7 +12,7 @@ use std::pin::Pin;
 
 use crate::entity::awd_events;
 use crate::modules::event::awd_team::crypto::AwdCrypto;
-use crate::prelude::WebDb;
+use crate::infrastructure::WebDb;
 
 /// Identifies which internal service is making the request.
 #[derive(Debug, Clone)]

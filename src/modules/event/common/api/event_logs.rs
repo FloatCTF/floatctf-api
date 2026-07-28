@@ -4,10 +4,9 @@ use sea_orm::Condition;
 
 use crate::api::dto::{EventLogsDto, map_dto_vec};
 use crate::{
-    api::{FilterMapping, apply_filters, prelude::*, sea_orm_utils::paginate_query},
+    api::{prelude::*, FilterMapping, apply_filters, sea_orm_utils::paginate_query},
     entity::{event_logs, sea_orm_active_enums::EventType},
-    prelude::*,
-};
+    };
 
 /// GET /api/admin/events/{event_id}/logs
 #[get("")]

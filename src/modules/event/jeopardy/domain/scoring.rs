@@ -2,7 +2,7 @@
 
 use sea_orm::DbConn;
 
-use crate::config::get_setting;
+use crate::infrastructure::settings::get_setting;
 
 /// Pure DynamicScore from BasePoints and solve count.
 /// `solves` = number of solves already recorded *before* the current award (same as legacy).

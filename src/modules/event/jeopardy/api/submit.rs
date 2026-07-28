@@ -1,7 +1,7 @@
+use crate::api::prelude::*;
 use actix_web::web;
 
 use crate::{
-    api::prelude::*,
     entity::{event_teams, event_writeup, events},
     modules::event::{
         EventModuleRegistry,
@@ -9,8 +9,7 @@ use crate::{
             EventContextBuilder, SubmitFlagRequest as ModeSubmitFlag,
         },
     },
-    prelude::*,
-};
+    };
 use actix_multipart::form::{MultipartForm, tempfile::TempFile, text::Text};
 use aws_sdk_s3::primitives::ByteStream;
 

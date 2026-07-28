@@ -3,7 +3,7 @@
 //! JWT validation is delegated to `crate::core::security::jwt`.
 
 use crate::core::security::jwt::validate_jwt;
-use crate::db::WebDb;
+use crate::infrastructure::WebDb;
 use crate::entity::{super_admin, users};
 use actix_web::FromRequest;
 use sea_orm::EntityTrait;

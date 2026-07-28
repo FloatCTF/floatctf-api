@@ -3,8 +3,8 @@
 pub use anyhow::{Context, Result, anyhow};
 
 use crate::{
-    config::get_setting,
-    db::{WebDb, WebDocker},
+    infrastructure::settings::get_setting,
+    infrastructure::{WebDb, WebDocker},
     entity::{instances, users},
     modules::event::jeopardy::application::instance_service::InstanceService,
 };

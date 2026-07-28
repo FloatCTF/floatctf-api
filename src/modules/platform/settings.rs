@@ -1,9 +1,8 @@
 use crate::api::dto::{SettingsDto, map_dto_vec};
 use crate::{
-    api::{admin::dto::DeleteItemsRequest, prelude::*},
+    api::{prelude::*, admin::dto::DeleteItemsRequest},
     entity::{sea_orm_active_enums::SettingValueType, settings},
-    prelude::*,
-};
+    };
 
 /// GET /api/admin/settings
 #[get("")]

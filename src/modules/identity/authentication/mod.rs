@@ -3,7 +3,6 @@
 use crate::api::prelude::*;
 use crate::core::security::jwt::{Role, gen_jwt_token, validate_jwt};
 use crate::entity::{prelude::Users, users};
-use crate::prelude::*;
 
 use argon2::{
     Argon2, PasswordHash, PasswordVerifier,

@@ -7,10 +7,9 @@ use sea_orm::Condition;
 use super::{CreateDiscussionRequest, DiscussionWithAuthor, PatchDiscussionRequest};
 use crate::api::dto::DiscussionsDto;
 use crate::{
-    api::{FilterMapping, apply_filters, prelude::*, sea_orm_utils::paginate_query},
+    api::{prelude::*, FilterMapping, apply_filters, sea_orm_utils::paginate_query},
     entity::{discussion_likes, discussions, users},
-    prelude::*,
-};
+    };
 
 /// GET /api/discussions
 #[get("")]

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    db::{WebDb, WebDocker},
+    infrastructure::{WebDb, WebDocker},
     entity::{event_teams, event_users, events, instances, users},
 };
 

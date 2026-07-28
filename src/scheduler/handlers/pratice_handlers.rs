@@ -1,5 +1,5 @@
 use crate::{
-    db::{WebDb, WebDocker},
+    infrastructure::{WebDb, WebDocker},
     entity::{events, scheduled_tasks, sea_orm_active_enums::EventType},
     modules::event::jeopardy::InstanceService,
     scheduler::{TaskHandler, TaskKey},

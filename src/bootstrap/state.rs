@@ -10,7 +10,7 @@ use sea_orm::DatabaseConnection;
 use crate::core::AppConfig;
 use crate::infrastructure::audit::AuditService;
 use crate::infrastructure::realtime::EventPublisher;
-use crate::log::LogService;
+use crate::infrastructure::logging::LogService;
 use crate::modules::event::EventModuleRegistry;
 use crate::modules::event::awd_team::crypto::AwdCrypto;
 use crate::modules::event::awd_team::infrastructure::network::AwdNetworkRuntime;

@@ -2,10 +2,9 @@
 
 use crate::api::dto::ChallengeWriteupDto;
 use crate::{
-    api::{FilterMapping, apply_filters, prelude::*, sea_orm_utils::paginate_query},
+    api::{prelude::*, FilterMapping, apply_filters, sea_orm_utils::paginate_query},
     entity::{challenge_writeup, challenges, users},
-    prelude::*,
-};
+    };
 use sea_orm::Condition;
 use std::str::FromStr;
 

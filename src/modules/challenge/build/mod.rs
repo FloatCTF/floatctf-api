@@ -1,12 +1,9 @@
 //! Admin challenge import / check / docker image build.
 
 use crate::api::dto::{ChallengesDto, map_dto_vec};
+use crate::api::prelude::*;
+use crate::entity::{challenges, prelude::Challenges};
 use crate::modules::challenge::metadata::generate_safe_name;
-use crate::{
-    api::prelude::*,
-    entity::{challenges, prelude::Challenges},
-    prelude::*,
-};
 use actix_multipart::form::{MultipartForm, tempfile::TempFile, text::Text};
 use base64::Engine;
 use fcmc::ChallengeMeta;

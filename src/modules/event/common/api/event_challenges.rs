@@ -4,16 +4,13 @@ use sea_orm::Condition;
 
 use crate::api::dto::{EventChallengesDto, map_dto_vec};
 use crate::{
-    api::{
-        FilterMapping,
+    api::{prelude::*, FilterMapping,
         admin::dto::DeleteItemsRequest,
         apply_filters,
-        prelude::*,
-        sea_orm_utils::{CrossFilterMapping, paginate_query, resolve_cross_filters},
+                sea_orm_utils::{CrossFilterMapping, paginate_query, resolve_cross_filters},
     },
     entity::{challenges, event_challenges, events},
-    prelude::*,
-};
+    };
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct AddChallengeRequest {

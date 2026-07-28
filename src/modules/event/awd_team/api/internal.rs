@@ -8,7 +8,7 @@ use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 use uuid::Uuid;
 
 use crate::{
-    api::{UniError, UniResponse, UniResult},
+    api::{prelude::*, UniError, UniResponse, UniResult},
     entity::sea_orm_active_enums::{JudgeTaskStatus, ScoreEventType},
     modules::event::awd_team::{
         AwdError,
@@ -17,8 +17,7 @@ use crate::{
         repo::{event_repo, judge_repo, round_repo, score_repo},
         service::flag_service,
     },
-    prelude::*,
-};
+    };
 
 use super::dto::*;
 

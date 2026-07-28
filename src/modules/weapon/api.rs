@@ -8,12 +8,9 @@ use super::application;
 use super::dto::{CreateWeaponRequest, PatchWeaponRequest, WeaponForm};
 use crate::api::dto::{WeaponsDto, map_dto_vec};
 use crate::{
-    api::{
-        FilterMapping, admin::dto::DeleteItemsRequest, prelude::*, sea_orm_utils::query_query,
-    },
+    api::{prelude::*, FilterMapping, admin::dto::DeleteItemsRequest, sea_orm_utils::query_query,},
     entity::weapons,
-    prelude::*,
-};
+    };
 
 /// Register player weapon routes under an existing `/weapons` scope.
 ///

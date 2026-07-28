@@ -14,8 +14,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    api::{FilterMapping, UniError},
-    db::{WebDb, WebDocker},
+    api::{prelude::*, FilterMapping, UniError},
+    infrastructure::{WebDb, WebDocker},
     entity::{
         challenges, event_announcements, event_challenge_solves, event_challenges,
         event_team_members, event_teams, event_users, events, instances,

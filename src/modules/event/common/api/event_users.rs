@@ -3,16 +3,13 @@ use std::str::FromStr;
 use sea_orm::Condition;
 
 use crate::{
-    api::{
-        FilterMapping,
+    api::{prelude::*, FilterMapping,
         admin::dto::DeleteItemsRequest,
         apply_filters,
-        prelude::*,
-        sea_orm_utils::{CrossFilterMapping, paginate_query, resolve_cross_filters},
+                sea_orm_utils::{CrossFilterMapping, paginate_query, resolve_cross_filters},
     },
     entity::{event_users, events, users},
-    prelude::*,
-};
+    };
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct AddUserRequest {

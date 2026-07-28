@@ -5,12 +5,8 @@
 
 pub mod api;
 pub mod bootstrap;
-pub mod config;
 pub mod core;
-pub mod db;
 pub mod entity;
 pub mod infrastructure;
-pub mod log;
 pub mod modules;
-pub mod prelude;
 pub mod scheduler;
