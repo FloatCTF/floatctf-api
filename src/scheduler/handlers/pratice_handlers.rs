@@ -1,19 +1,13 @@
 use crate::{
     db::{WebDb, WebDocker},
-    entity::{
-        events, instances, scheduled_tasks,
-        sea_orm_active_enums::{EventType, InstanceStatus},
-        users,
-    },
+    entity::{events, scheduled_tasks, sea_orm_active_enums::EventType},
+    modules::instances::InstanceService,
     scheduler::{TaskHandler, TaskKey},
-    strategies::event,
 };
 use async_trait::async_trait;
 
 use chrono::Utc;
-use sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, ColumnTrait, EntityTrait, IntoActiveModel, QueryFilter,
-};
+use sea_orm::{ActiveModelTrait, ActiveValue::Set, EntityTrait};
 use tracing::{error, info};
 use uuid::Uuid;
 
@@ -35,28 +29,20 @@ impl TaskHandler for CleanRunningInstancesHandler {
 
         info!("{} task is running : {:?}", self.task_key(), &task);
 
-        let instances_users = instances::Entity::find()
-            .filter(instances::Column::Status.eq(InstanceStatus::Running))
-            .find_also_related(users::Entity)
-            .all(self.db.get_ref())
-            .await?;
+        let service =
+            InstanceService::with_docker(self.db.get_ref().clone(), self.docker.get_ref().clone());
+        let report = service.cleanup_running().await?;
 
-        for (instance, user) in instances_users
-            .into_iter()
-            .filter_map(|(i, u)| u.map(|user| (i, user)))
-        {
-            match event::common::destroy_instance(&self.db, &self.docker, instance.id, &user).await
-            {
-                Ok(_) => {
-                    info!("{} Killed instance {}", self.task_key(), instance.id);
-                }
-                Err(e) => {
-                    let mut m_instance = instance.into_active_model();
-                    m_instance.status = Set(InstanceStatus::Failed);
-                    let instance = m_instance.update(self.db.get_ref()).await?;
-                    error!("{} {}: But {} was killed!", self.task_key(), e, instance.id);
-                }
-            }
+        for instance_id in report.completed {
+            info!("{} Killed instance {}", self.task_key(), instance_id);
+        }
+        for (instance_id, failure) in report.failed {
+            error!(
+                "{} failed to clean instance {}: {}",
+                self.task_key(),
+                instance_id,
+                failure
+            );
         }
 
         Ok(())
