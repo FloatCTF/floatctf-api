@@ -17,7 +17,7 @@ pub enum TaskKey {
 impl TaskKey {
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::CheckPracticeEvent => "CHECK_PRATICE_EVENT",
+            Self::CheckPracticeEvent => "CHECK_PRACTICE_EVENT",
             Self::CleanInstances => "CLEAN_INSTANCES",
             Self::CleanRustfs => "CLEAN_RUSTFS",
             Self::AwdAutoPrecheck => "awd.event.auto_precheck",
@@ -41,7 +41,7 @@ impl FromStr for TaskKey {
 
     fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value {
-            "CHECK_PRATICE_EVENT" => Ok(Self::CheckPracticeEvent),
+            "CHECK_PRACTICE_EVENT" | "CHECK_PRATICE_EVENT" => Ok(Self::CheckPracticeEvent),
             "CLEAN_INSTANCES" => Ok(Self::CleanInstances),
             "CLEAN_RUSTFS" => Ok(Self::CleanRustfs),
             "awd.event.auto_precheck" => Ok(Self::AwdAutoPrecheck),

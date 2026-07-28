@@ -12,7 +12,7 @@ use crate::{
         AwdRoundGraceEndHandler, AwdRoundStartHandler,
     },
     scheduler::{
-        CheckPraticeEventHandler, CleanRunningInstancesHandler, CleanUnusedRustFSFilesHandler,
+        CheckPracticeEventHandler, CleanRunningInstancesHandler, CleanUnusedRustFSFilesHandler,
         TaskHandler, TaskScheduler,
     },
 };
@@ -28,7 +28,7 @@ pub async fn build_task_scheduler(
     let mut scheduler = TaskScheduler::new(db.clone(), docker.clone(), rustfs.clone(), logger);
 
     let handlers: Vec<Arc<dyn TaskHandler>> = vec![
-        Arc::new(CheckPraticeEventHandler { db: db.clone() }),
+        Arc::new(CheckPracticeEventHandler { db: db.clone() }),
         Arc::new(CleanRunningInstancesHandler {
             db: db.clone(),
             docker: docker.clone(),

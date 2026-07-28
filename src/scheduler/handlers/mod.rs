@@ -1,4 +1,4 @@
-mod pratice_handlers;
+mod practice_handlers;
 mod utils_handlers;
-pub use pratice_handlers::{CheckPraticeEventHandler, CleanRunningInstancesHandler};
+pub use practice_handlers::{CheckPracticeEventHandler, CleanRunningInstancesHandler};
 pub use utils_handlers::CleanUnusedRustFSFilesHandler;

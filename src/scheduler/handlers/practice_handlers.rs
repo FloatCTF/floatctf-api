@@ -58,11 +58,11 @@ impl TaskHandler for CleanRunningInstancesHandler {
     }
 }
 
-pub struct CheckPraticeEventHandler {
+pub struct CheckPracticeEventHandler {
     pub db: WebDb,
 }
 #[async_trait]
-impl TaskHandler for CheckPraticeEventHandler {
+impl TaskHandler for CheckPracticeEventHandler {
     fn trigger_type(&self) -> &'static str {
         "startup"
     }
@@ -71,16 +71,16 @@ impl TaskHandler for CheckPraticeEventHandler {
     }
 
     async fn run(&self, task: scheduled_tasks::Model) -> anyhow::Result<()> {
-        let pratice_event = events::Entity::find_by_id(Uuid::nil())
+        let practice_event = events::Entity::find_by_id(Uuid::nil())
             .one(self.db.get_ref())
             .await?;
 
-        if pratice_event.is_some() {
+        if practice_event.is_some() {
             info!("{} PraticeEvent already exists", self.task_key());
             return Ok(());
         }
 
-        let pratice_event = events::ActiveModel {
+        let practice_event = events::ActiveModel {
             id: Set(Uuid::nil()),
             r#type: Set(EventType::JeopardyPractice),
             title: Set("PraticeEvent".into()),
@@ -96,12 +96,12 @@ impl TaskHandler for CheckPraticeEventHandler {
             ..Default::default()
         };
 
-        let pratice_event = pratice_event.insert(self.db.get_ref()).await?;
+        let practice_event = practice_event.insert(self.db.get_ref()).await?;
 
         info!(
-            "{} Inserting pratice_event: {:?}",
+            "{} Inserting practice_event: {:?}",
             self.task_key(),
-            pratice_event
+            practice_event
         );
 
         Ok(())
