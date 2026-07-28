@@ -11,8 +11,8 @@ use tracing::warn;
 use uuid::Uuid;
 
 use crate::{
-    infrastructure::settings::get_setting,
     entity::{challenges, instances, sea_orm_active_enums::InstanceStatus, users},
+    infrastructure::settings::get_setting,
 };
 
 use crate::modules::event::jeopardy::{

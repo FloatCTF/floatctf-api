@@ -1,4 +1,4 @@
-use crate::{infrastructure::settings::get_setting, infrastructure::WebDb};
+use crate::{infrastructure::WebDb, infrastructure::settings::get_setting};
 use anyhow::{Result, anyhow};
 use lettre::message::header;
 use lettre::transport::smtp::authentication::Credentials;

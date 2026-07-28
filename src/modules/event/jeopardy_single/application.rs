@@ -7,11 +7,11 @@ use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
 use uuid::Uuid;
 
 use crate::{
-    infrastructure::WebDb,
     entity::{
         challenges, event_challenge_solves, event_challenges, event_instances, event_users,
         event_writeup, events, instances, sea_orm_active_enums::InstanceStatus, users,
     },
+    infrastructure::WebDb,
     modules::event::jeopardy::{
         application::{
             context::{EventContext, ModeInstanceResult},

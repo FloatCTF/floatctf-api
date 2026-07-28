@@ -4,9 +4,9 @@ use sea_orm::Condition;
 
 use crate::api::dto::{InstancesDto, map_dto_vec};
 use crate::{
-    api::{prelude::*, FilterMapping, sea_orm_utils::query_query},
+    api::{FilterMapping, prelude::*, sea_orm_utils::query_query},
     entity::{instances, sea_orm_active_enums::InstanceStatus},
-    };
+};
 
 /// GET /api/admin/instances
 #[get("")]

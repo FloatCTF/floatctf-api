@@ -6,9 +6,9 @@ use sea_orm::Condition;
 
 use crate::api::dto::{ChallengeSetsDto, ChallengesDto, map_dto_vec};
 use crate::{
-    api::{prelude::*, FilterMapping, sea_orm_utils::query_query},
+    api::{FilterMapping, prelude::*, sea_orm_utils::query_query},
     entity::{challenge_set_items, challenge_sets, challenges},
-    };
+};
 
 /// GET /api/challenge_sets
 #[get("")]

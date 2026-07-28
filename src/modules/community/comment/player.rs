@@ -7,7 +7,7 @@ use crate::api::dto::DiscussionCommentsDto;
 use crate::{
     api::{prelude::*, sea_orm_utils::paginate_query},
     entity::{discussion_comments, discussions, users},
-    };
+};
 
 /// GET /api/discussions/{discussion_id}/comments
 #[get("/{discussion_id}/comments")]

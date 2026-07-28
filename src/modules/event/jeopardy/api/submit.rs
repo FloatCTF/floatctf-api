@@ -9,7 +9,7 @@ use crate::{
             EventContextBuilder, SubmitFlagRequest as ModeSubmitFlag,
         },
     },
-    };
+};
 use actix_multipart::form::{MultipartForm, tempfile::TempFile, text::Text};
 use aws_sdk_s3::primitives::ByteStream;
 

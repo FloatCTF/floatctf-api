@@ -5,7 +5,7 @@ use bollard::query_parameters::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::{api::prelude::*};
+use crate::api::prelude::*;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Container Types

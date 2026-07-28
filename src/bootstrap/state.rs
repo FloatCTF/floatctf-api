@@ -9,8 +9,8 @@ use sea_orm::DatabaseConnection;
 
 use crate::core::AppConfig;
 use crate::infrastructure::audit::AuditService;
-use crate::infrastructure::realtime::EventPublisher;
 use crate::infrastructure::logging::LogService;
+use crate::infrastructure::realtime::EventPublisher;
 use crate::modules::event::EventModuleRegistry;
 use crate::modules::event::awd_team::crypto::AwdCrypto;
 use crate::modules::event::awd_team::infrastructure::network::AwdNetworkRuntime;
@@ -41,6 +41,8 @@ pub struct AppState {
     pub scheduler: Arc<TaskScheduler>,
     /// Competition mode registry (Jeopardy modes + capability dispatch).
     pub event_registry: EventModuleRegistry,
+    /// Domain service aggregation.
+    pub modules: ModuleServices,
 }
 
 /// AWD-specific dependencies.
@@ -72,6 +74,9 @@ impl AppState {
         scheduler: Arc<TaskScheduler>,
         event_registry: EventModuleRegistry,
     ) -> Self {
+        let modules = ModuleServices {
+            event: event_registry.clone(),
+        };
         Self {
             config,
             db,
@@ -82,6 +87,13 @@ impl AppState {
             publisher,
             scheduler,
             event_registry,
+            modules,
         }
     }
+}
+
+/// Aggregated domain services (expand as modules grow DI needs).
+#[derive(Clone, Default)]
+pub struct ModuleServices {
+    pub event: crate::modules::event::EventModuleRegistry,
 }

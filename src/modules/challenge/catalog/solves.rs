@@ -5,9 +5,9 @@ use std::{collections::HashMap, str::FromStr};
 use sea_orm::Condition;
 
 use crate::{
-    api::{prelude::*, FilterMapping, apply_filters, sea_orm_utils::paginate_query},
+    api::{FilterMapping, apply_filters, prelude::*, sea_orm_utils::paginate_query},
     entity::{challenge_solves, users},
-    };
+};
 
 use chrono::{DateTime, FixedOffset};
 

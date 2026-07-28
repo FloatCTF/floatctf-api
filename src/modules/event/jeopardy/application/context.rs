@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    infrastructure::{WebDb, WebDocker},
     entity::{event_teams, event_users, events, instances, users},
+    infrastructure::{WebDb, WebDocker},
 };
 
 /// Single-request context for Jeopardy mode operations.

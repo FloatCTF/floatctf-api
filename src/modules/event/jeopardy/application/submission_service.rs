@@ -10,8 +10,8 @@ use tracing::error;
 use uuid::Uuid;
 
 use crate::{
-    infrastructure::settings::get_setting,
     entity::{challenges, instances, sea_orm_active_enums::InstanceStatus, users},
+    infrastructure::settings::get_setting,
     modules::event::jeopardy::{
         application::instance_service::InstanceService,
         domain::{

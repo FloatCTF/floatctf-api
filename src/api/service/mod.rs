@@ -1,5 +1,5 @@
 pub use crate::modules::event::common::api::{
-    ScoreboardItem, TrendItem, __get_scoreboard, __get_trend,
+    __get_scoreboard, __get_trend, ScoreboardItem, TrendItem,
 };
 use actix_web::web::{ServiceConfig, scope};
 

@@ -4,13 +4,15 @@ use sea_orm::Condition;
 
 use crate::api::dto::{EventTeamMembersDto, EventTeamsDto};
 use crate::{
-    api::{prelude::*, FilterMapping, admin::dto::DeleteItemsRequest, apply_filters,
-        sea_orm_utils::paginate_query,},
+    api::{
+        FilterMapping, admin::dto::DeleteItemsRequest, apply_filters, prelude::*,
+        sea_orm_utils::paginate_query,
+    },
     entity::{
         event_team_members, event_teams, event_users, events,
         sea_orm_active_enums::EventTeamMemberRole, users,
     },
-    };
+};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct AddTeamRequest {

@@ -4,9 +4,9 @@ use sea_orm::Condition;
 
 use crate::api::dto::{EventWriteupDto, map_dto_vec};
 use crate::{
-    api::{prelude::*, FilterMapping, apply_filters, sea_orm_utils::paginate_query},
+    api::{FilterMapping, apply_filters, prelude::*, sea_orm_utils::paginate_query},
     entity::event_writeup,
-    };
+};
 
 /// GET /api/admin/events/{event_id}/writeups
 #[get("")]

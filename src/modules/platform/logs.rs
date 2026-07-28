@@ -4,9 +4,9 @@ use sea_orm::Condition;
 
 use crate::api::dto::{LogsDto, map_dto_vec};
 use crate::{
-    api::{prelude::*, FilterMapping, sea_orm_utils::query_query},
+    api::{FilterMapping, prelude::*, sea_orm_utils::query_query},
     entity::logs,
-    };
+};
 
 /// GET /api/admin/logs
 #[get("")]

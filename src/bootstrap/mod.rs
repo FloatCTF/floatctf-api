@@ -3,6 +3,7 @@
 //! This module contains the startup logic previously in `main.rs`,
 //! exposed as a library function for integration testing.
 
+pub mod routes;
 pub mod scheduler;
 pub mod state;
 
@@ -202,28 +203,7 @@ pub async fn run() -> std::io::Result<()> {
     .await
 }
 
-/// Configure ALL routes on a `ServiceConfig` — single source of truth.
-///
-/// This is used both by the HTTP server and by integration tests.
-/// All route scopes are registered here, not scattered across modules.
-pub fn configure_all_routes(cfg: &mut web::ServiceConfig) {
-    // ── Player + admin under /api (canonical paths) ──
-    cfg.service(
-        web::scope("/api")
-            .configure(crate::api::service_config)
-            .service(web::scope("/admin").configure(crate::api::admin_config))
-            // AWD player: /api/events/{event_id}/awd/...
-            .configure(crate::modules::event::awd_team::api::player_routes),
-    );
-
-    // ── AWD internal routes (FlagServer / JudgeServer): /internal/awd/... ──
-    cfg.configure(crate::modules::event::awd_team::api::internal_routes);
-}
-
-/// Configure routes for integration testing (alias for configure_all_routes).
-pub fn configure_routes(cfg: &mut web::ServiceConfig) {
-    configure_all_routes(cfg);
-}
+pub use routes::{configure_all_routes, configure_routes};
 
 // ── Private helpers ──
 

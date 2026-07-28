@@ -1,22 +1,22 @@
 //! HTTP handlers for common event operations.
 
 pub mod admin;
-pub mod player;
 pub mod event_announcements;
 pub mod event_challenges;
 pub mod event_logs;
 pub mod event_teams;
 pub mod event_users;
 pub mod event_writeups;
+pub mod player;
 
 pub use admin::{
-    CreateEventRequest, DataEventChallenge, DataEventChallengeSolve, DataPresent, PatchEventRequest,
-    ReportTeam, ReportUser,
+    CreateEventRequest, DataEventChallenge, DataEventChallengeSolve, DataPresent,
+    PatchEventRequest, ReportTeam, ReportUser,
 };
 pub use player::{
-    CreateUserTeam, EventChallengeResult, EventInfo, EventInstanceResult, EventStatus,
-    EventTeamMemberResult, EventTeamResult, ScoreboardItem, TrendItem, TrendPoint,
-    __get_scoreboard, __get_trend,
+    __get_scoreboard, __get_trend, CreateUserTeam, EventChallengeResult, EventInfo,
+    EventInstanceResult, EventStatus, EventTeamMemberResult, EventTeamResult, ScoreboardItem,
+    TrendItem, TrendPoint,
 };
 
 use actix_web::web::{self, ServiceConfig, scope};
@@ -54,40 +54,40 @@ pub fn configure_admin_routes(cfg: &mut ServiceConfig) {
 /// Nested admin event sub-resources (users/teams/challenges/announcements/writeups/logs).
 pub fn configure_admin_nested_routes(cfg: &mut ServiceConfig) {
     cfg.service(
-            scope("/{event_id}/users")
-                .service(event_users::add_user)
-                .service(event_users::remove_user)
-                .service(event_users::banned_user)
-                .service(event_users::unbanned_user)
-                .service(event_users::get_users),
-        )
-        .service(
-            scope("/{event_id}/teams")
-                .service(event_teams::add_team)
-                .service(event_teams::remove_team)
-                .service(event_teams::get_teams)
-                .service(event_teams::get_team_members)
-                .service(event_teams::add_user_to_team)
-                .service(event_teams::remove_user_from_team)
-                .service(event_teams::ban_team)
-                .service(event_teams::unbanned_team),
-        )
-        .service(
-            scope("/{event_id}/challenges")
-                .service(event_challenges::add_challenge)
-                .service(event_challenges::remove_challenge)
-                .service(event_challenges::get_challenges)
-                .service(event_challenges::hidden_challenges)
-                .service(event_challenges::open_challenges),
-        )
-        .service(
-            scope("/{event_id}/announcements")
-                .service(event_announcements::add_event_announcement)
-                .service(event_announcements::patch_event_announcement)
-                .service(event_announcements::remove_event_announcement)
-                .service(event_announcements::get_event_announcement)
-                .service(event_announcements::list_event_announcements),
-        )
-        .service(scope("/{event_id}/writeups").service(event_writeups::get_all_event_writeups))
-        .service(scope("/{event_id}/logs").service(event_logs::get_event_logs));
+        scope("/{event_id}/users")
+            .service(event_users::add_user)
+            .service(event_users::remove_user)
+            .service(event_users::banned_user)
+            .service(event_users::unbanned_user)
+            .service(event_users::get_users),
+    )
+    .service(
+        scope("/{event_id}/teams")
+            .service(event_teams::add_team)
+            .service(event_teams::remove_team)
+            .service(event_teams::get_teams)
+            .service(event_teams::get_team_members)
+            .service(event_teams::add_user_to_team)
+            .service(event_teams::remove_user_from_team)
+            .service(event_teams::ban_team)
+            .service(event_teams::unbanned_team),
+    )
+    .service(
+        scope("/{event_id}/challenges")
+            .service(event_challenges::add_challenge)
+            .service(event_challenges::remove_challenge)
+            .service(event_challenges::get_challenges)
+            .service(event_challenges::hidden_challenges)
+            .service(event_challenges::open_challenges),
+    )
+    .service(
+        scope("/{event_id}/announcements")
+            .service(event_announcements::add_event_announcement)
+            .service(event_announcements::patch_event_announcement)
+            .service(event_announcements::remove_event_announcement)
+            .service(event_announcements::get_event_announcement)
+            .service(event_announcements::list_event_announcements),
+    )
+    .service(scope("/{event_id}/writeups").service(event_writeups::get_all_event_writeups))
+    .service(scope("/{event_id}/logs").service(event_logs::get_event_logs));
 }

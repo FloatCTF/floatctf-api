@@ -14,14 +14,14 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    api::{prelude::*, FilterMapping, UniError},
-    infrastructure::{WebDb, WebDocker},
+    api::{FilterMapping, UniError, prelude::*},
     entity::{
         challenges, event_announcements, event_challenge_solves, event_challenges,
         event_team_members, event_teams, event_users, events, instances,
         sea_orm_active_enums::{EventTeamMemberRole, EventType},
         users,
     },
+    infrastructure::{WebDb, WebDocker},
     modules::event::{
         jeopardy::{
             application::context::EventContextBuilder,

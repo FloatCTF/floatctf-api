@@ -5,13 +5,13 @@ use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 use uuid::Uuid;
 
 use crate::{
-    api::{prelude::*, UniError, UniResponse, UniResult, extractor::auth::UserJwtGuard},
+    api::{UniError, UniResponse, UniResult, extractor::auth::UserJwtGuard, prelude::*},
     modules::event::awd_team::{
         repo::{gamebox_repo, round_repo},
         service::{flag_service, gamebox_service, score_service, submission_service},
     },
     modules::event::common::infrastructure::event_repository as repo,
-    };
+};
 
 use super::dto::*;
 

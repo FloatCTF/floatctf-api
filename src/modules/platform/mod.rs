@@ -20,9 +20,7 @@ use actix_web::web::{ServiceConfig, scope};
 ///
 /// Scopes: `/announcements`, `/uploads`.
 pub fn configure_player_routes(cfg: &mut ServiceConfig) {
-    cfg.service(
-        scope("/announcements").service(announcements::get_player_announcements),
-    );
+    cfg.service(scope("/announcements").service(announcements::get_player_announcements));
 
     cfg.service(
         scope("/uploads")

@@ -5,8 +5,8 @@ use fcmc::DockerRuntime;
 use tracing::info;
 
 use crate::{
-    infrastructure::{WebDb, WebDocker, WebRustfs},
     infrastructure::LogService,
+    infrastructure::{WebDb, WebDocker, WebRustfs},
     modules::event::awd_team::scheduler::{
         AwdArchiveCleanupHandler, AwdAutoPrecheckHandler, AwdEventStartHandler, AwdRoundEndHandler,
         AwdRoundGraceEndHandler, AwdRoundStartHandler,

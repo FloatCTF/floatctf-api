@@ -4,11 +4,11 @@ use crate::api::dto::{
     EventAnnouncementsDto, EventTeamsDto, EventUsersDto, InstancesDto, map_dto_vec,
 };
 use crate::{
-    api::{prelude::*, apply_filters},
+    api::{apply_filters, prelude::*},
     entity::{event_announcements, event_teams, event_users, events, instances},
     modules::event::common::application::player_service::{self as svc},
     modules::platform::download::generate_presigned_download_url,
-    };
+};
 
 // Re-export DTOs / adapters for other handlers (admin dashboard, etc.).
 pub use crate::modules::event::common::application::player_service::{

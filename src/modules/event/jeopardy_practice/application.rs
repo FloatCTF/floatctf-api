@@ -15,7 +15,7 @@ use crate::modules::event::jeopardy::{
     domain::{policy::JeopardyModePolicy, scoreboard::ScoreboardItem, trend::TrendItem},
     submit_practice,
 };
-use crate::{infrastructure::WebDb, entity::events};
+use crate::{entity::events, infrastructure::WebDb};
 
 use super::policy::JeopardyPracticePolicy;
 

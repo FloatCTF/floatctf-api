@@ -3,9 +3,9 @@
 pub use anyhow::{Context, Result, anyhow};
 
 use crate::{
+    entity::{instances, users},
     infrastructure::settings::get_setting,
     infrastructure::{WebDb, WebDocker},
-    entity::{instances, users},
     modules::event::jeopardy::application::instance_service::InstanceService,
 };
 use uuid::Uuid;

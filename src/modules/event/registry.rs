@@ -4,8 +4,8 @@ use anyhow::{Result, anyhow};
 use uuid::Uuid;
 
 use crate::{
-    infrastructure::WebDb,
     entity::{events, instances, sea_orm_active_enums::EventType, users},
+    infrastructure::WebDb,
 };
 
 use super::common::domain::capability::EventCapabilities;

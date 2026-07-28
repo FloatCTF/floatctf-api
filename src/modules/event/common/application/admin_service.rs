@@ -17,14 +17,14 @@ use uuid::Uuid;
 use zip::write::FileOptions;
 
 use crate::{
-    api::{prelude::*, FilterMapping, UniError},
-    infrastructure::{WebDb, WebRustfs},
+    api::{FilterMapping, UniError, prelude::*},
     entity::{
         challenges, event_challenge_solves, event_challenges, event_team_members, event_teams,
         event_users, event_writeup, events,
         sea_orm_active_enums::{EventTeamMemberRole, EventType},
         users,
     },
+    infrastructure::{WebDb, WebRustfs},
     modules::event::common::application::player_service::{get_scoreboard, get_trend},
     modules::event::jeopardy::domain::scoring::calculate_next_dynamic_score,
     modules::event::jeopardy::domain::{scoreboard::ScoreboardItem, trend::TrendItem},

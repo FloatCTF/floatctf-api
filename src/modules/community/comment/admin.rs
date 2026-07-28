@@ -4,7 +4,7 @@ use crate::api::dto::{DiscussionCommentsDto, map_dto_vec};
 use crate::{
     api::{prelude::*, sea_orm_utils::paginate_query},
     entity::discussion_comments,
-    };
+};
 
 /// GET /api/admin/discussions/{discussion_id}/comments
 #[get("/{discussion_id}/comments")]

@@ -11,8 +11,8 @@ use std::future::Future;
 use std::pin::Pin;
 
 use crate::entity::awd_events;
-use crate::modules::event::awd_team::crypto::AwdCrypto;
 use crate::infrastructure::WebDb;
+use crate::modules::event::awd_team::crypto::AwdCrypto;
 
 /// Identifies which internal service is making the request.
 #[derive(Debug, Clone)]

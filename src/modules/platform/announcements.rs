@@ -4,10 +4,12 @@ use sea_orm::Condition;
 
 use crate::api::dto::{AnnouncementsDto, map_dto_vec};
 use crate::{
-    api::{prelude::*, FilterMapping, admin::dto::DeleteItemsRequest, apply_filters,
-        sea_orm_utils::paginate_query,},
+    api::{
+        FilterMapping, admin::dto::DeleteItemsRequest, apply_filters, prelude::*,
+        sea_orm_utils::paginate_query,
+    },
     entity::{announcements, super_admin},
-    };
+};
 
 /// GET /api/announcements (player)
 #[get("")]

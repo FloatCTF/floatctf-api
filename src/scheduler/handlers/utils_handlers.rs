@@ -2,8 +2,8 @@ use async_trait::async_trait;
 use tracing::info;
 
 use crate::{
-    infrastructure::{WebDb, WebRustfs},
     entity::scheduled_tasks,
+    infrastructure::{WebDb, WebRustfs},
     scheduler::{TaskHandler, TaskKey},
 };
 
