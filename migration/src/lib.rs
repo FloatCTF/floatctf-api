@@ -9,6 +9,7 @@ pub use sea_orm_migration::prelude::*;
 mod m0001_base_schema;
 mod m0002_base_extensions;
 mod m0100_awd_schema;
+mod m0101_scheduler_retry;
 pub mod schema_check;
 
 pub struct Migrator;
@@ -20,6 +21,7 @@ impl MigratorTrait for Migrator {
             Box::new(m0001_base_schema::Migration),
             Box::new(m0002_base_extensions::Migration),
             Box::new(m0100_awd_schema::Migration),
+            Box::new(m0101_scheduler_retry::Migration),
         ]
     }
 }

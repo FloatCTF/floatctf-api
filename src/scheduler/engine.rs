@@ -148,20 +148,24 @@ impl TaskScheduler {
         // --- 执行阶段 with timeout and panic isolation ---
         info!("[Execute] 时间已到，精准触发: {}", task_key);
 
+        let timeout_secs = task.timeout_secs.map(|s| s.max(1) as u64).unwrap_or(60);
+
         let parsed_key = TaskKey::from_str(&task_key);
         let result = if let Ok(parsed_key) = parsed_key {
             if let Some(handler) = self.registry.get(parsed_key) {
-                // 60-second timeout for handler execution
                 match tokio::time::timeout(
-                    std::time::Duration::from_secs(60),
+                    std::time::Duration::from_secs(timeout_secs),
                     handler.run(task.clone()),
                 )
                 .await
                 {
                     Ok(inner_result) => inner_result,
                     Err(_elapsed) => {
-                        error!("[Scheduler] 任务 '{}' 执行超时 (60s)", task_key);
-                        Err(anyhow!("Task execution timed out after 60s"))
+                        error!(
+                            "[Scheduler] 任务 '{}' 执行超时 ({}s)",
+                            task_key, timeout_secs
+                        );
+                        Err(anyhow!("Task execution timed out after {timeout_secs}s"))
                     }
                 }
             } else {
@@ -189,11 +193,27 @@ impl TaskScheduler {
         // 更新最后运行时间
         active_item.updated_at = ActiveValue::Set(now.into());
         active_item.last_run_at = ActiveValue::Set(Some(now.into()));
+        active_item.locked_at = ActiveValue::Set(None);
+        active_item.heartbeat_at = ActiveValue::Set(Some(now.into()));
 
         if let Err(e) = res {
-            active_item.status = ActiveValue::Set("failed".to_string());
+            let attempts = task.attempt_count.saturating_add(1);
+            active_item.attempt_count = ActiveValue::Set(attempts);
+            active_item.last_error = ActiveValue::Set(Some(e.to_string()));
             active_item.error_msg = ActiveValue::Set(Some(e.to_string()));
-            error!("❌ 任务执行出错: {}", e);
+            if attempts < task.max_attempts.max(1) {
+                // Retry: re-queue as pending (fixed backoff: 30s * attempt)
+                active_item.status = ActiveValue::Set("pending".to_string());
+                let backoff = chrono::Duration::seconds(30 * attempts as i64);
+                active_item.execute_at = ActiveValue::Set(Some((now + backoff).into()));
+                warn!(
+                    "⚠️ 任务 {} 失败 (attempt {}/{}), 将重试: {}",
+                    task.task_key, attempts, task.max_attempts, e
+                );
+            } else {
+                active_item.status = ActiveValue::Set("failed".to_string());
+                error!("❌ 任务执行出错且已达最大重试: {}", e);
+            }
             self.logger
                 .add_log(
                     "ERROR",
