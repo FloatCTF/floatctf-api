@@ -1,4 +1,4 @@
-//! Event scoreboard projection types (EventMode / EventStrategy surface).
+//! Event scoreboard projection types (Jeopardy mode surface).
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;

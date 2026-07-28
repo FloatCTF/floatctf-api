@@ -27,7 +27,7 @@ use crate::{
     },
     modules::event::common::application::player_service::{get_scoreboard, get_trend},
     modules::event::jeopardy::domain::scoring::calculate_next_dynamic_score,
-    strategies::event::{ScoreboardItem, TrendItem},
+    modules::event::jeopardy::domain::{scoreboard::ScoreboardItem, trend::TrendItem},
 };
 
 fn generate_safe_name(original: &str) -> String {

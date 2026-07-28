@@ -1,8 +1,11 @@
 use crate::{
     api::prelude::*,
     entity::{event_teams, event_writeup, events},
+    modules::event::{
+        jeopardy::application::context::{EventContextBuilder, SubmitFlagRequest as ModeSubmitFlag},
+        registry::event_registry,
+    },
     prelude::*,
-    strategies::event,
 };
 use actix_multipart::form::{MultipartForm, tempfile::TempFile, text::Text};
 use aws_sdk_s3::primitives::ByteStream;
@@ -37,8 +40,7 @@ pub async fn submit_flag(
         None => None,
     };
 
-    // 1st prepare event_ctx
-    let event_ctx = event::EventContextBuilder::new()
+    let event_ctx = EventContextBuilder::new()
         .db(ctx.db)
         .docker(ctx.docker)
         .user(user)
@@ -48,14 +50,10 @@ pub async fn submit_flag(
         .await
         .map_err(|e| UniError::CustomError(format!("build event context error: {}", e)))?;
 
-    // 2st chose strategy
-    let strategy = event::EventStrategyFactory::create(&event_ctx.event.r#type);
-
-    // 3st call function
-    strategy
-        .submit(
+    event_registry()
+        .submit_flag(
             &event_ctx,
-            event::SubmitFlagRequest {
+            ModeSubmitFlag {
                 instance_id: sfr.instance_id,
                 flag: sfr.flag.clone(),
             },

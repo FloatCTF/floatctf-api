@@ -15,4 +15,3 @@ pub mod log;
 pub mod modules;
 pub mod prelude;
 pub mod scheduler;
-pub mod strategies;

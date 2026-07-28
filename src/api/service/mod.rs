@@ -163,5 +163,5 @@ pub fn config(cfg: &mut ServiceConfig) {
     );
 }
 
-/// DynamicScore loader — single implementation under strategies/event/dynamic_score.
-pub use crate::strategies::event::dynamic_score::calculate_next_dynamic_score;
+/// DynamicScore loader — implementation under modules/event/jeopardy domain.
+pub use crate::modules::event::jeopardy::domain::scoring::calculate_next_dynamic_score;

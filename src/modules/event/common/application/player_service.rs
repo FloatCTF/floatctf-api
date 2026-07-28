@@ -22,8 +22,13 @@ use crate::{
         sea_orm_active_enums::{EventTeamMemberRole, EventType},
         users,
     },
-    modules::event::jeopardy::domain::scoring::calculate_next_dynamic_score,
-    strategies::event::{self, EventStrategyFactory, ScoreboardItem, TrendItem},
+    modules::event::{
+        jeopardy::{
+            application::context::EventContextBuilder,
+            domain::{scoreboard::ScoreboardItem, scoring::calculate_next_dynamic_score, trend::TrendItem},
+        },
+        registry::event_registry,
+    },
 };
 
 // ── DTOs (shared with HTTP layer via re-exports) ──────────────────────────
@@ -219,8 +224,7 @@ pub async fn list_event_challenges(
                 .count(db.get_ref())
                 .await?;
 
-            let strategy = EventStrategyFactory::create(&event.r#type);
-            let (solved, solved_no) = strategy
+            let (solved, solved_no) = event_registry()
                 .challenge_solve_status(db, &event, user, c.id)
                 .await
                 .map_err(|e| UniError::CustomError(format!("{}", e)))?;
@@ -256,7 +260,7 @@ pub async fn list_event_instances(
         .await?
         .ok_or(UniError::NotFound("event not found".to_string()))?;
 
-    let event_ctx = event::EventContextBuilder::new()
+    let event_ctx = EventContextBuilder::new()
         .db(db)
         .docker(docker)
         .user(user)
@@ -265,8 +269,7 @@ pub async fn list_event_instances(
         .await
         .map_err(|e| UniError::CustomError(format!("build event context error: {}", e)))?;
 
-    let strategy = EventStrategyFactory::create(&event_ctx.event.r#type);
-    let instances = strategy
+    let instances = event_registry()
         .get_instances(&event_ctx)
         .await
         .map_err(|e| UniError::CustomError(format!("get_instances error: {}", e)))?;
@@ -294,7 +297,7 @@ pub async fn get_challenge_instance(
         .await?
         .ok_or(UniError::NotFound("event not found".to_string()))?;
 
-    let event_ctx = event::EventContextBuilder::new()
+    let event_ctx = EventContextBuilder::new()
         .db(db)
         .docker(docker)
         .user(user)
@@ -303,8 +306,7 @@ pub async fn get_challenge_instance(
         .await
         .map_err(|e| UniError::CustomError(format!("build event context error: {}", e)))?;
 
-    let strategy = EventStrategyFactory::create(&event_ctx.event.r#type);
-    strategy
+    event_registry()
         .get_instance_by_challenge_id(&event_ctx, challenge_id)
         .await
         .map_err(|e| UniError::CustomError(format!("get_instance_by_challenge_id error: {}", e)))
@@ -524,7 +526,7 @@ pub async fn leave_event(
     Ok((event, rows))
 }
 
-// ── Scoreboard / trend adapters (EventStrategyFactory) ────────────────────
+// ── Scoreboard / trend adapters (EventModuleRegistry) ─────────────────────
 
 pub async fn get_scoreboard(db: WebDb, event_id: Uuid) -> anyhow::Result<Vec<ScoreboardItem>> {
     let event = events::Entity::find_by_id(event_id)
@@ -532,8 +534,7 @@ pub async fn get_scoreboard(db: WebDb, event_id: Uuid) -> anyhow::Result<Vec<Sco
         .await?
         .ok_or(UniError::NotFound("event not found".to_string()))?;
 
-    let strategy = EventStrategyFactory::create(&event.r#type);
-    strategy
+    event_registry()
         .get_scoreboard(&db, &event)
         .await
         .map_err(|e| UniError::CustomError(format!("{}", e)).into())
@@ -545,8 +546,7 @@ pub async fn get_trend(db: WebDb, event_id: Uuid) -> anyhow::Result<Vec<TrendIte
         .await?
         .ok_or(UniError::NotFound("event not found".to_string()))?;
 
-    let strategy = EventStrategyFactory::create(&event.r#type);
-    strategy
+    event_registry()
         .get_trend(&db, &event)
         .await
         .map_err(|e| UniError::CustomError(format!("{}", e)).into())
@@ -594,8 +594,7 @@ pub async fn own_writeup_file_url(
         .await?
         .ok_or(UniError::NotFound(format!("event {} not found", event_id)))?;
 
-    let strategy = EventStrategyFactory::create(&event.r#type);
-    strategy
+    event_registry()
         .own_writeup_file_url(db, &event, user)
         .await
         .map_err(|e| UniError::CustomError(format!("{}", e)))?

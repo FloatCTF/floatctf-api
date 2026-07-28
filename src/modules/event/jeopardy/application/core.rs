@@ -14,10 +14,11 @@ use crate::{
         sea_orm_active_enums::InstanceStatus,
     },
     modules::event::jeopardy::{
-        application::{common, submission_service::JeopardySubmissionService},
+        application::{
+            common, context::EventContext, submission_service::JeopardySubmissionService,
+        },
         domain::solve::{JeopardySubmitRequest, SolveSubject},
     },
-    strategies::event::trait_def::EventContext,
 };
 
 pub use crate::modules::event::jeopardy::domain::solve::SolveSubject as SolveSubjectReexport;

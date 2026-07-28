@@ -6,8 +6,10 @@ use crate::api::dto::{InstancesDto, map_dto_vec};
 use crate::{
     api::{FilterMapping, apply_filters, prelude::*, sea_orm_utils::paginate_query},
     entity::{events, instances, sea_orm_active_enums::InstanceStatus},
+    modules::event::{
+        jeopardy::application::context::EventContextBuilder, registry::event_registry,
+    },
     prelude::*,
-    strategies::event,
 };
 
 /// GET /api/instances
@@ -129,7 +131,7 @@ pub async fn launch_instance(
         None => None,
     };
 
-    let event_ctx = event::EventContextBuilder::new()
+    let event_ctx = EventContextBuilder::new()
         .db(ctx.db.clone())
         .docker(ctx.docker.clone())
         .user(user.clone())
@@ -138,9 +140,7 @@ pub async fn launch_instance(
         .await
         .map_err(|e| UniError::CustomError(format!("build event context error: {}", e)))?;
 
-    let strategy = event::EventStrategyFactory::create(&event_ctx.event.r#type);
-
-    let instance = strategy
+    let instance = event_registry()
         .launch_instance(&event_ctx, lir.challenge_id)
         .await
         .map_err(|e| UniError::CustomError(format!("when launch instance:{}", e)))?;
@@ -170,8 +170,8 @@ pub async fn destroy_instance(
 ) -> UniResult<()> {
     let user = user.into_inner();
     let instance_id = instance_id.into_inner();
-    // InstanceLifecycle via EventMode (practice sentinel Event when no event_id on instance path)
-    let event_ctx = event::EventContextBuilder::new()
+    // InstanceLifecycle via mode registry (practice sentinel Event when no event_id on instance path)
+    let event_ctx = EventContextBuilder::new()
         .db(ctx.db.clone())
         .docker(ctx.docker.clone())
         .user(user.clone())
@@ -179,8 +179,7 @@ pub async fn destroy_instance(
         .build()
         .await
         .map_err(|e| UniError::CustomError(format!("build event context:{}", e)))?;
-    let strategy = event::EventStrategyFactory::create(&event_ctx.event.r#type);
-    strategy
+    event_registry()
         .destroy_instance(&event_ctx, instance_id)
         .await
         .map_err(|e| UniError::CustomError(format!("destroy_instance:{}", e)))?;

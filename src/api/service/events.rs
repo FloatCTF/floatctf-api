@@ -16,7 +16,10 @@ pub use crate::modules::event::common::application::player_service::{
     EventTeamMemberResult, EventTeamResult, get_scoreboard as __get_scoreboard,
     get_trend as __get_trend,
 };
-pub use crate::strategies::event::{ScoreboardItem, TrendItem, TrendPoint};
+pub use crate::modules::event::jeopardy::domain::{
+    scoreboard::ScoreboardItem,
+    trend::{TrendItem, TrendPoint},
+};
 
 /// GET /api/events
 #[get("")]
@@ -49,6 +52,7 @@ pub async fn get_event(user: UserJwtGuard, ctx: ReqCtx, id: Path<Uuid>) -> UniRe
     let info = svc::get_event_info(ctx.db.get_ref(), *id, user.id).await?;
     UniResponse::ok(info.into()).into()
 }
+
 
 /// GET /api/events/{event_id}/challenges
 #[get("/{event_id}/challenges")]

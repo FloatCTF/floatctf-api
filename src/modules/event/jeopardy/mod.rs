@@ -8,7 +8,7 @@ pub(crate) mod application;
 pub(crate) mod domain;
 pub(crate) mod infrastructure;
 
-// Convenience re-exports for crate-internal callers (strategies, scheduler, modes).
+// Convenience re-exports for crate-internal callers (scheduler, modes).
 pub(crate) use application::instance_service::InstanceService;
 pub(crate) use application::submission_service::{JeopardySubmissionService, submit_practice};
 pub(crate) use domain::scoreboard::{ChallengeScoreboard, ScoreboardItem};
