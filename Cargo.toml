@@ -3,8 +3,18 @@ name = "floatctf"
 version = "0.3.2"
 edition = "2024"
 
+[features]
+default = []
+# Optional multi-node realtime fan-out via Redis pub/sub (REALTIME_REDIS_URL).
+realtime-redis = ["dep:redis"]
+
 [dependencies]
 fcmc = { path = "./fcmc" }
+# Optional: enable with `--features realtime-redis` for multi-node SSE fan-out.
+redis = { version = "0.27", optional = true, default-features = false, features = [
+  "tokio-comp",
+  "aio",
+] }
 
 actix-cors = "0.7.1"
 actix-multipart = "0.7.2"

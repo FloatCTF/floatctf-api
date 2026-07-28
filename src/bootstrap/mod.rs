@@ -87,10 +87,9 @@ pub async fn run() -> std::io::Result<()> {
     seed_default_settings(&db).await;
     let log_service = LogService::new(db.clone());
     let audit_service = AuditService::new(log_service.clone());
-    // In-process broadcast hub (handlers subscribe via concrete hub app_data).
-    let broadcast_hub =
-        Arc::new(crate::infrastructure::realtime::BroadcastEventPublisher::new(256));
-    let publisher: Arc<dyn crate::infrastructure::realtime::EventPublisher> = broadcast_hub.clone();
+    // Realtime hub: local broadcast for SSE; optional Redis fan-out when
+    // REALTIME_REDIS_URL is set (feature `realtime-redis`). See infrastructure/realtime.
+    let (broadcast_hub, publisher) = crate::infrastructure::realtime::build_realtime_from_env(256);
 
     // AWD host network runtime (shared by HTTP + scheduler).
     let awd_network: Arc<dyn crate::awd::infrastructure::network::AwdNetworkRuntime> =
