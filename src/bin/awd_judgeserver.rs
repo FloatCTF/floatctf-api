@@ -17,7 +17,7 @@
 //! - `MAX_CONCURRENT` — max concurrent script executions (default 5)
 //! - `WORK_DIR` — directory for temporary script files (default "/tmp/judge")
 
-use actix_web::{App, HttpServer, web, HttpResponse};
+use actix_web::{web, App, HttpRequest, HttpResponse, HttpServer};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::env;
@@ -76,8 +76,13 @@ struct AppState {
 /// POST /batch — receive and execute a batch of judge tasks.
 async fn handle_batch(
     state: web::Data<AppState>,
+    request: HttpRequest,
     body: web::Json<JudgeBatch>,
 ) -> HttpResponse {
+    if !has_valid_bearer_token(&request, &state.internal_token) {
+        return HttpResponse::Unauthorized().finish();
+    }
+
     let tasks = body.into_inner().tasks;
     tracing::info!("Received batch with {} tasks", tasks.len());
 
@@ -95,6 +100,30 @@ async fn handle_batch(
     }
 
     HttpResponse::Ok().json(serde_json::json!({"accepted": true}))
+}
+
+fn has_valid_bearer_token(request: &HttpRequest, expected_token: &str) -> bool {
+    let Some(provided_token) = request
+        .headers()
+        .get("Authorization")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+    else {
+        return false;
+    };
+
+    constant_time_eq(provided_token.as_bytes(), expected_token.as_bytes())
+}
+
+fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+
+    left.iter()
+        .zip(right)
+        .fold(0_u8, |diff, (left, right)| diff | (left ^ right))
+        == 0
 }
 
 /// Execute one judge task: write script to file, run as subprocess, callback.
@@ -281,6 +310,27 @@ fn truncate_str(s: &str, max_len: usize) -> String {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use actix_web::test::TestRequest;
+
+    #[test]
+    fn batch_auth_requires_matching_bearer_token() {
+        let matching = TestRequest::default()
+            .insert_header(("Authorization", "Bearer event-token"))
+            .to_http_request();
+        let missing = TestRequest::default().to_http_request();
+        let wrong = TestRequest::default()
+            .insert_header(("Authorization", "Bearer wrong-token"))
+            .to_http_request();
+
+        assert!(has_valid_bearer_token(&matching, "event-token"));
+        assert!(!has_valid_bearer_token(&missing, "event-token"));
+        assert!(!has_valid_bearer_token(&wrong, "event-token"));
+    }
+}
+
 /// GET /health — liveness check.
 async fn health() -> HttpResponse {
     HttpResponse::Ok().json(serde_json::json!({"status": "ok"}))
@@ -297,8 +347,8 @@ async fn main() -> std::io::Result<()> {
         )
         .init();
 
-    let platform_url = env::var("PLATFORM_INTERNAL_URL")
-        .unwrap_or_else(|_| "http://127.0.0.1:8080".to_string());
+    let platform_url =
+        env::var("PLATFORM_INTERNAL_URL").unwrap_or_else(|_| "http://127.0.0.1:8080".to_string());
     let event_id = env::var("EVENT_ID").expect("EVENT_ID must be set");
     let internal_token = env::var("INTERNAL_TOKEN").expect("INTERNAL_TOKEN must be set");
     let listen_addr = env::var("LISTEN_ADDR").unwrap_or_else(|_| "0.0.0.0:8082".to_string());

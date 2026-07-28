@@ -10,6 +10,7 @@ use tracing::info;
 use uuid::Uuid;
 
 use crate::awd::{
+    domain::JudgeTaskStatusExt,
     repo::{event_repo, gamebox_repo, judge_repo},
     AwdError, AwdResult,
 };
@@ -37,6 +38,21 @@ struct JudgeDispatchBatch {
 #[derive(Debug, Deserialize)]
 struct JudgeDispatchResponse {
     accepted: bool,
+}
+
+#[derive(Clone, Copy)]
+enum JudgeBatchStatus {
+    Running,
+    Completed,
+}
+
+impl JudgeBatchStatus {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Running => "running",
+            Self::Completed => "completed",
+        }
+    }
 }
 
 /// Create a judge batch for a round: one task per (non-banned) team × template.
@@ -178,16 +194,28 @@ pub async fn dispatch_batch(
         .map_err(|e| AwdError::Database(e.to_string()))?
         .ok_or_else(|| AwdError::NotFound("AWD event not found".into()))?;
 
-    let tasks = awd_judge_tasks::Entity::find()
+    let batch_tasks = awd_judge_tasks::Entity::find()
         .filter(awd_judge_tasks::Column::BatchId.eq(batch_id))
-        .filter(awd_judge_tasks::Column::Status.eq(JudgeTaskStatus::Pending))
         .all(db)
         .await
         .map_err(|e| AwdError::Database(e.to_string()))?;
 
+    let tasks = batch_tasks
+        .iter()
+        .filter(|task| task.status == JudgeTaskStatus::Pending)
+        .cloned()
+        .collect::<Vec<_>>();
+
     if tasks.is_empty() {
-        set_batch_status(db, batch_id, "completed").await?;
-        info!("[Judge] Batch {} has no pending tasks", batch_id);
+        if batch_tasks.iter().all(|task| task.status.is_terminal()) {
+            set_batch_status(db, batch_id, JudgeBatchStatus::Completed).await?;
+            info!("[Judge] Batch {} has completed", batch_id);
+        } else {
+            info!(
+                "[Judge] Batch {} has no tasks available to dispatch",
+                batch_id
+            );
+        }
         return Ok(());
     }
 
@@ -310,7 +338,7 @@ pub async fn dispatch_batch(
         .exec(db)
         .await
         .map_err(|e| AwdError::Database(e.to_string()))?;
-    set_batch_status(db, batch_id, "running").await?;
+    set_batch_status(db, batch_id, JudgeBatchStatus::Running).await?;
 
     info!("[Judge] Batch {} dispatched successfully", batch_id);
     Ok(())
@@ -349,10 +377,14 @@ fn limit_error_body(body: &str) -> &str {
     &body[..boundary]
 }
 
-async fn set_batch_status(db: &DatabaseConnection, batch_id: Uuid, status: &str) -> AwdResult<()> {
+async fn set_batch_status(
+    db: &DatabaseConnection,
+    batch_id: Uuid,
+    status: JudgeBatchStatus,
+) -> AwdResult<()> {
     let active = awd_judge_batches::ActiveModel {
         id: Set(batch_id),
-        status: Set(status.to_string()),
+        status: Set(status.as_str().to_string()),
         ..Default::default()
     };
     active

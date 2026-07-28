@@ -20,8 +20,8 @@
 //! - The `AwdSecret` type wraps sensitive values and redacts them.
 
 use chacha20poly1305::{
-    AeadCore, KeyInit, XChaCha20Poly1305, XNonce,
     aead::{Aead, OsRng},
+    AeadCore, KeyInit, XChaCha20Poly1305, XNonce,
 };
 use hkdf::Hkdf;
 use sha2::Sha256;
@@ -137,11 +137,7 @@ impl AwdCrypto {
     }
 
     /// Decrypt ciphertext with AAD verification.
-    pub fn decrypt(
-        &self,
-        blob: &EncryptedBlob,
-        aad: &[u8],
-    ) -> Result<Vec<u8>, AwdError> {
+    pub fn decrypt(&self, blob: &EncryptedBlob, aad: &[u8]) -> Result<Vec<u8>, AwdError> {
         let cipher = XChaCha20Poly1305::new_from_slice(self.master_key.as_bytes())
             .map_err(|e| AwdError::Crypto(format!("Cipher init failed: {}", e)))?;
 
@@ -166,9 +162,9 @@ impl AwdCrypto {
         secret
     }
 
-    /// Generate a new random internal token (32 bytes).
+    /// Generate a new random internal token as printable hex (256 bits of entropy).
     pub fn generate_token() -> Vec<u8> {
-        Self::generate_event_secret()
+        hex::encode(Self::generate_event_secret()).into_bytes()
     }
 
     /// Encrypt plaintext with a specific nonce (for token verification).
@@ -216,12 +212,18 @@ impl AwdCrypto {
         if re_encrypted.ciphertext.len() != stored_ciphertext.len() {
             return Ok(false);
         }
-        Ok(constant_time_eq(&re_encrypted.ciphertext, stored_ciphertext))
+        Ok(constant_time_eq(
+            &re_encrypted.ciphertext,
+            stored_ciphertext,
+        ))
     }
 }
 
 /// Helper: create AEAD payload with plaintext and associated data.
-fn aead_payload<'a>(ciphertext_or_plaintext: &'a [u8], aad: &'a [u8]) -> chacha20poly1305::aead::Payload<'a, 'a> {
+fn aead_payload<'a>(
+    ciphertext_or_plaintext: &'a [u8],
+    aad: &'a [u8],
+) -> chacha20poly1305::aead::Payload<'a, 'a> {
     chacha20poly1305::aead::Payload {
         msg: ciphertext_or_plaintext,
         aad,
@@ -312,6 +314,13 @@ mod tests {
     }
 
     #[test]
+    fn test_generate_token_is_printable_hex() {
+        let token = AwdCrypto::generate_token();
+        assert_eq!(token.len(), 64);
+        assert!(token.iter().all(u8::is_ascii_hexdigit));
+    }
+
+    #[test]
     fn test_from_env_secret_missing() {
         // Only test with explicit key — env var tests modify global state
         // and interfere with other parallel tests.
@@ -319,9 +328,7 @@ mod tests {
         let key = AwdSecret::new(vec![0x42u8; 32]);
         let crypto = AwdCrypto::new(key);
         let plaintext = b"test";
-        let blob = crypto
-            .encrypt(plaintext, b"test-aad", 1)
-            .expect("encrypt");
+        let blob = crypto.encrypt(plaintext, b"test-aad", 1).expect("encrypt");
         let decrypted = crypto.decrypt(&blob, b"test-aad").expect("decrypt");
         assert_eq!(decrypted, plaintext);
     }
@@ -364,7 +371,10 @@ mod tests {
         let r1 = crypto.encrypt_with_nonce(b"data", aad, &nonce, 1).unwrap();
         let r2 = crypto.encrypt_with_nonce(b"data", aad, &nonce, 1).unwrap();
 
-        assert_eq!(r1.ciphertext, r2.ciphertext, "Same plaintext+nonce must produce same ciphertext");
+        assert_eq!(
+            r1.ciphertext, r2.ciphertext,
+            "Same plaintext+nonce must produce same ciphertext"
+        );
         assert_eq!(r1.nonce, r2.nonce);
     }
 
@@ -379,7 +389,9 @@ mod tests {
         let blob = crypto.encrypt(&token, &aad, 1).unwrap();
 
         // Verify should succeed
-        assert!(crypto.is_valid_token(&token, &blob.ciphertext, &blob.nonce, event_id).unwrap());
+        assert!(crypto
+            .is_valid_token(&token, &blob.ciphertext, &blob.nonce, event_id)
+            .unwrap());
     }
 
     #[test]
@@ -393,7 +405,9 @@ mod tests {
         let blob = crypto.encrypt(&token, &aad, 1).unwrap();
 
         // Wrong token should fail
-        assert!(!crypto.is_valid_token(&wrong_token, &blob.ciphertext, &blob.nonce, event_id).unwrap());
+        assert!(!crypto
+            .is_valid_token(&wrong_token, &blob.ciphertext, &blob.nonce, event_id)
+            .unwrap());
     }
 
     #[test]
@@ -407,6 +421,8 @@ mod tests {
         let blob = crypto.encrypt(&token, &aad, 1).unwrap();
 
         // Wrong event_id changes AAD → ciphertext differs → verification fails
-        assert!(!crypto.is_valid_token(&token, &blob.ciphertext, &blob.nonce, wrong_event_id).unwrap());
+        assert!(!crypto
+            .is_valid_token(&token, &blob.ciphertext, &blob.nonce, wrong_event_id)
+            .unwrap());
     }
 }

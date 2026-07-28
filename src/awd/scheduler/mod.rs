@@ -18,9 +18,10 @@ use tracing::{info, warn};
 use uuid::Uuid;
 
 use crate::awd::{
+    crypto::{AwdCrypto, EncryptedBlob},
     domain::AwdEventStatusExt,
     repo::{event_repo, judge_repo, round_repo},
-    service::event_service,
+    service::{event_service, judge_service},
 };
 use crate::entity::sea_orm_active_enums::{AwdEventStatus, AwdPhase, RoundStatus};
 
@@ -179,7 +180,31 @@ impl TaskHandler for AwdRoundStartHandler {
             new_round.round_number, event_id, phase_debug
         );
 
-        // TODO: Create judge batch and dispatch to JudgeServer
+        let token_ciphertext = awd_event
+            .judgeserver_token_ciphertext
+            .clone()
+            .ok_or_else(|| anyhow::anyhow!("JudgeServer token is not configured"))?;
+        let token_nonce = awd_event
+            .judgeserver_token_nonce
+            .clone()
+            .ok_or_else(|| anyhow::anyhow!("JudgeServer token nonce is not configured"))?;
+        let crypto = AwdCrypto::from_env_secret()?;
+        let token = crypto.decrypt(
+            &EncryptedBlob {
+                ciphertext: token_ciphertext,
+                nonce: token_nonce,
+                key_version: awd_event.key_version,
+            },
+            &AwdCrypto::build_aad(event_id, "internal_token"),
+        )?;
+        let token = String::from_utf8(token)
+            .map_err(|_| anyhow::anyhow!("JudgeServer token is not valid UTF-8"))?;
+        let batch_id =
+            judge_service::create_batch(self.db.get_ref(), event_id, new_round.id).await?;
+        let judgeserver_url = format!("http://{}:8082", awd_event.judgeserver_ip);
+        judge_service::dispatch_batch(self.db.get_ref(), batch_id, &judgeserver_url, &token)
+            .await?;
+
         // TODO: Apply network policy for the new phase
 
         Ok(())
