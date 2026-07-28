@@ -39,9 +39,10 @@ FROM chef AS builder
 COPY --from=chef /app/recipe.json recipe.json
 RUN cargo chef cook --release --recipe-path recipe.json
 
-# 复制完整项目并构建应用
+# 复制完整项目并构建应用 + schema migrator
 COPY . .
-RUN cargo build --release
+RUN cargo build --release \
+    && cargo build --release --manifest-path migration/Cargo.toml --target-dir /app/target
 
 # ====== Stage 3: Runtime ======
 FROM rust:1.89.0-slim-bookworm
@@ -64,8 +65,12 @@ RUN apt-get update \
     && update-ca-certificates \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
-# 拷贝可执行文件
+# 拷贝可执行文件 (API + migrator)
 COPY --from=builder /app/target/release/floatctf /app/floatctf
+COPY --from=builder /app/target/release/floatctf-migration /app/floatctf-migration
+COPY scripts/docker-entrypoint-migrate.sh /app/docker-entrypoint-migrate.sh
+RUN chmod +x /app/floatctf /app/floatctf-migration /app/docker-entrypoint-migrate.sh
 
-
-ENTRYPOINT ["/app/floatctf"]
+# Schema is applied via floatctf-migration (empty Postgres; no initdb SQL mount).
+ENTRYPOINT ["/app/docker-entrypoint-migrate.sh"]
+CMD ["/app/floatctf"]
