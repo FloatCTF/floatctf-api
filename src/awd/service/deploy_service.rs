@@ -477,28 +477,27 @@ async fn ensure_wireguard(
             pub_k.clone(),
         )
     } else {
-        // Placeholder material for Noop / pre-host; operators rotate later.
-        let private_key = base64_key_material();
-        let public_key = base64_key_material();
+        // Pure-Rust X25519 keygen (same as `wg genkey` / `wg pubkey`).
+        let kp = crate::awd::infrastructure::network::generate_keypair();
         let aad = AwdCrypto::build_aad(event_id, "wg_server_private_key");
         let blob = crypto
-            .encrypt(private_key.as_bytes(), &aad, awd_event.key_version)
+            .encrypt(kp.private_key.as_bytes(), &aad, awd_event.key_version)
             .map_err(|e| AwdError::Crypto(e.to_string()))?;
         let mut active: awd_events::ActiveModel = awd_events::ActiveModel {
             id: Set(awd_event.id),
             wg_server_private_key_ciphertext: Set(Some(blob.ciphertext)),
             wg_server_private_key_nonce: Set(Some(blob.nonce)),
-            wg_server_public_key: Set(Some(public_key.clone())),
+            wg_server_public_key: Set(Some(kp.public_key.clone())),
             ..Default::default()
         };
         active
             .update(db)
             .await
             .map_err(|e| AwdError::Database(e.to_string()))?;
-        (private_key, public_key)
+        (kp.private_key, kp.public_key)
     };
 
-    let _ = public_key; // used for peer configs later
+    let _ = public_key; // stored on awd_events for client configs
     let server_addr = format!(
         "{}/{}",
         Ipv4Cidr::parse(&awd_event.wireguard_cidr)
@@ -634,12 +633,4 @@ fn random_password(len: usize) -> String {
     (0..len)
         .map(|_| CHARSET[rng.gen_range(0..CHARSET.len())] as char)
         .collect()
-}
-
-fn base64_key_material() -> String {
-    use base64::{Engine, engine::general_purpose::STANDARD};
-    use rand::RngCore;
-    let mut buf = [0u8; 32];
-    rand::thread_rng().fill_bytes(&mut buf);
-    STANDARD.encode(buf)
 }

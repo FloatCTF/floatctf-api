@@ -200,27 +200,33 @@ pub async fn get_scores(
 pub async fn get_wireguard_config(
     user: UserJwtGuard,
     ctx: ReqCtx,
+    awd: web::Data<crate::bootstrap::AwdDependencies>,
     path: web::Path<Uuid>,
 ) -> UniResult<super::dto::WireGuardConfigResponse> {
     let event_id = path.into_inner();
     let user = user.into_inner();
 
-    use crate::entity::{awd_events, awd_wireguard_peers, event_team_members};
+    use crate::entity::{awd_events, event_team_members};
 
-    // Find user's peer
-    let peer = awd_wireguard_peers::Entity::find()
-        .filter(awd_wireguard_peers::Column::EventId.eq(event_id))
-        .filter(awd_wireguard_peers::Column::UserId.eq(user.id))
-        .filter(
-            awd_wireguard_peers::Column::Status
-                .eq(crate::entity::sea_orm_active_enums::WgPeerStatus::Active),
-        )
+    let membership = event_team_members::Entity::find()
+        .filter(event_team_members::Column::EventId.eq(event_id))
+        .filter(event_team_members::Column::UserId.eq(user.id))
         .one(ctx.db.get_ref())
         .await
         .map_err(|e| UniError::DatabaseError(e.to_string()))?
-        .ok_or_else(|| UniError::NotFound("No active WireGuard peer".into()))?;
+        .ok_or_else(|| UniError::NotFound("Not in a team".into()))?;
 
-    // Get event config for server public key and endpoint
+    let (peer, peer_privkey) = crate::awd::service::wireguard_service::ensure_peer_for_user(
+        ctx.db.get_ref(),
+        awd.crypto.as_ref(),
+        awd.network.as_ref(),
+        event_id,
+        user.id,
+        membership.team_id,
+    )
+    .await
+    .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
+
     let awd_event = awd_events::Entity::find()
         .filter(awd_events::Column::EventId.eq(event_id))
         .one(ctx.db.get_ref())
@@ -232,21 +238,6 @@ pub async fn get_wireguard_config(
         .wg_server_public_key
         .ok_or_else(|| UniError::InternalError("Server public key not configured".into()))?;
 
-    // Decrypt peer private key (placeholder — real impl uses AwdCrypto)
-    let peer_privkey = "PLACEHOLDER-DECRYPTED-PRIVATE-KEY";
-
-    // Get gamebox CIDR for AllowedIPs
-    let gamebox_cidr = awd_event.gamebox_cidr;
-
-    // Get team's WireGuard subnet
-    let membership = event_team_members::Entity::find()
-        .filter(event_team_members::Column::EventId.eq(event_id))
-        .filter(event_team_members::Column::UserId.eq(user.id))
-        .one(ctx.db.get_ref())
-        .await
-        .map_err(|e| UniError::DatabaseError(e.to_string()))?
-        .ok_or_else(|| UniError::NotFound("Not in a team".into()))?;
-
     use crate::entity::awd_team_networks;
     let team_net = awd_team_networks::Entity::find()
         .filter(awd_team_networks::Column::EventId.eq(event_id))
@@ -256,17 +247,17 @@ pub async fn get_wireguard_config(
         .map_err(|e| UniError::DatabaseError(e.to_string()))?
         .ok_or_else(|| UniError::NotFound("Team network not configured".into()))?;
 
-    // Build .conf using the service
+    let endpoint_host = crate::config::get_setting(ctx.db.get_ref(), "NODE_IP")
+        .await
+        .unwrap_or_else(|_| "127.0.0.1".to_string());
+
     let config = crate::awd::service::wireguard_service::build_client_config(
         &peer.assigned_ip,
-        peer_privkey,
+        &peer_privkey,
         &server_pubkey,
-        &format!(
-            "{}:{}",
-            awd_event.wireguard_interface_name, awd_event.wireguard_listen_port
-        ),
+        &endpoint_host,
         awd_event.wireguard_listen_port as u16,
-        &gamebox_cidr,
+        &awd_event.gamebox_cidr,
         &team_net.wireguard_subnet,
     );
 
