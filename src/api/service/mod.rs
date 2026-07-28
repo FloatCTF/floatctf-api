@@ -1,8 +1,5 @@
-mod announcements;
-pub mod download;
-mod uploads;
 pub use crate::modules::event::common::api::{
-    __get_scoreboard, __get_trend, ScoreboardItem, TrendItem,
+    ScoreboardItem, TrendItem, __get_scoreboard, __get_trend,
 };
 use actix_web::web::{ServiceConfig, scope};
 
@@ -14,19 +11,12 @@ pub fn config(cfg: &mut ServiceConfig) {
     // GET /api/weapons
     cfg.service(scope("/weapons").configure(crate::modules::weapon::configure_player_routes));
 
-    // GET /api/announcements
-    cfg.service(scope("/announcements").service(announcements::get_announcements));
+    // GET /api/announcements + POST /api/uploads/*
+    crate::modules::platform::configure_player_routes(cfg);
 
     // GET /api/discussions/**
     cfg.service(
         scope("/discussions").configure(crate::modules::community::configure_player_routes),
-    );
-
-    // POST /api/uploads/image
-    cfg.service(
-        scope("/uploads")
-            .service(uploads::upload_image)
-            .service(uploads::upload_avatar),
     );
 
     cfg.service(
@@ -44,6 +34,3 @@ pub fn config(cfg: &mut ServiceConfig) {
         scope("/events").configure(crate::modules::event::common::api::configure_player_routes),
     );
 }
-
-/// DynamicScore loader — implementation under modules/event/jeopardy domain.
-pub use crate::modules::event::jeopardy::domain::scoring::calculate_next_dynamic_score;
