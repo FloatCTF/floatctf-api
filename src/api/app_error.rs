@@ -1,23 +1,16 @@
 //! Unified application error type.
 //!
-//! `AppError` is the single error type for all HTTP handlers.
-//! It maps to appropriate HTTP status codes and can be constructed
-//! from both `UniError` (existing Jeopardy handlers) and `AwdError`
-//! (AWD handlers).
+//! `AppError` is the single HTTP error type for all handlers.
 
-use actix_web::HttpResponse;
-use actix_web::ResponseError;
+use actix_web::{HttpResponse, ResponseError};
 use actix_web::http::StatusCode;
-use serde_json::json;
+use sea_orm::DbErr;
 use thiserror::Error;
 
-use crate::api::UniError;
+use super::response::UniResponse;
 use crate::modules::event::awd_team::AwdError;
 
 /// Unified application error with structured HTTP responses.
-///
-/// All handlers should return `Result<T, AppError>` (or via `UniResult<T>`).
-/// Each variant maps to a specific HTTP status code.
 #[derive(Debug, Error)]
 pub enum AppError {
     #[error("Database error: {0}")]
@@ -49,7 +42,6 @@ pub enum AppError {
 }
 
 impl AppError {
-    /// Returns the error code for API responses.
     pub fn code(&self) -> i32 {
         match self {
             AppError::Database(_) => 500,
@@ -63,14 +55,15 @@ impl AppError {
             AppError::Internal(_) => 500,
         }
     }
+
+    pub fn to_response(&self) -> UniResponse<()> {
+        UniResponse::err(self.code(), self.to_string())
+    }
 }
 
 impl ResponseError for AppError {
     fn error_response(&self) -> HttpResponse {
-        HttpResponse::build(self.status_code()).json(json!({
-            "code": self.code(),
-            "message": self.to_string(),
-        }))
+        HttpResponse::build(self.status_code()).json(self.to_response())
     }
 
     fn status_code(&self) -> StatusCode {
@@ -88,42 +81,40 @@ impl ResponseError for AppError {
     }
 }
 
-// ── Conversions from existing error types ──
-
-impl From<UniError> for AppError {
-    fn from(e: UniError) -> Self {
-        match e {
-            UniError::DatabaseError(msg) => AppError::Database(msg),
-            UniError::InternalError(msg) => AppError::Internal(msg),
-            UniError::NotFound(msg) => AppError::NotFound(msg),
-            UniError::AuthError => AppError::Unauthorized,
-            UniError::CustomError(msg) => AppError::BadRequest(msg),
-            UniError::SQLError(msg) => AppError::BadRequest(msg),
-            UniError::BadRequest(msg) => AppError::BadRequest(msg),
-            UniError::NotEnoughPermission => AppError::Forbidden("Not enough permission".into()),
-        }
+impl From<DbErr> for AppError {
+    fn from(value: DbErr) -> Self {
+        AppError::Database(value.to_string())
     }
 }
 
 impl From<AwdError> for AppError {
-    fn from(e: AwdError) -> Self {
-        match e {
-            AwdError::Database(msg) => AppError::Database(msg),
-            AwdError::NotFound(msg) => AppError::NotFound(msg),
-            AwdError::InvalidState(msg) => AppError::InvalidState(msg),
-            AwdError::Validation(msg) => AppError::Validation(msg),
-            AwdError::Network(msg) => AppError::Internal(format!("Network: {}", msg)),
-            AwdError::Docker(msg) => AppError::Internal(format!("Docker: {}", msg)),
-            AwdError::Crypto(msg) => AppError::Internal(format!("Crypto: {}", msg)),
-            AwdError::Forbidden(msg) => AppError::Forbidden(msg),
-            AwdError::Conflict(msg) => AppError::Conflict(msg),
-            AwdError::Internal(msg) => AppError::Internal(msg),
+    fn from(value: AwdError) -> Self {
+        match value {
+            AwdError::NotFound(m) => AppError::NotFound(m),
+            AwdError::Forbidden(m) => AppError::Forbidden(m),
+            AwdError::Validation(m) => AppError::Validation(m),
+            AwdError::InvalidState(m) => AppError::InvalidState(m),
+            AwdError::Conflict(m) => AppError::Conflict(m),
+            AwdError::Database(m) => AppError::Database(m),
+            AwdError::Network(m) => AppError::Internal(format!("Network: {m}")),
+            AwdError::Docker(m) => AppError::Internal(format!("Docker: {m}")),
+            AwdError::Crypto(m) => AppError::Internal(format!("Crypto: {m}")),
+            AwdError::Internal(m) => AppError::Internal(m),
         }
     }
 }
 
-impl From<sea_orm::DbErr> for AppError {
-    fn from(e: sea_orm::DbErr) -> Self {
-        AppError::Database(e.to_string())
+/// Handler result type (name kept for call-site stability).
+pub type UniResult<T> = Result<UniResponse<T>, AppError>;
+
+impl<T> From<UniResponse<T>> for Result<UniResponse<T>, AppError> {
+    fn from(resp: UniResponse<T>) -> Self {
+        Ok(resp)
+    }
+}
+
+impl<T> From<AppError> for Result<UniResponse<T>, AppError> {
+    fn from(err: AppError) -> Self {
+        Err(err)
     }
 }
