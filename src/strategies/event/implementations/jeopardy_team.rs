@@ -9,8 +9,8 @@ use crate::{
         challenges, event_challenge_solves, event_challenges, event_instances, event_team_members,
         event_teams, event_writeup, events, instances, sea_orm_active_enums::InstanceStatus, users,
     },
+    modules::event::jeopardy_team::JeopardyTeamServices,
     strategies::event::{
-        jeopardy_core::{self, SolveSubject},
         scoreboard::{ChallengeScoreboard, ScoreboardItem},
         trait_def::*,
         trend::{TrendItem, TrendPoint},
@@ -25,7 +25,9 @@ impl EventStrategy for JeopardyTeamStrategy {
         self.should_user_joined(ctx).await?;
         self.should_ongoing(ctx)?;
         let instance_id = sfr.instance_id.ok_or(anyhow!("no instance_id"))?;
-        jeopardy_core::jeopardy_submit(ctx, instance_id, &sfr.flag, SolveSubject::Team).await
+        JeopardyTeamServices
+            .submit_flag(ctx, instance_id, &sfr.flag)
+            .await
     }
 
     async fn get_instance_by_challenge_id(
@@ -115,7 +117,9 @@ impl EventStrategy for JeopardyTeamStrategy {
     ) -> Result<instances::Model> {
         self.should_user_joined(ctx).await?;
         self.should_ongoing(ctx)?;
-        jeopardy_core::jeopardy_launch(ctx, challenge_id, SolveSubject::Team).await
+        JeopardyTeamServices
+            .launch_instance(ctx, challenge_id)
+            .await
     }
 
     async fn get_scoreboard(
@@ -279,14 +283,9 @@ impl EventStrategy for JeopardyTeamStrategy {
         user: &users::Model,
         challenge_id: Uuid,
     ) -> Result<(bool, u64)> {
-        jeopardy_core::challenge_solve_status(
-            db.get_ref(),
-            event.id,
-            challenge_id,
-            user.id,
-            SolveSubject::Team,
-        )
-        .await
+        JeopardyTeamServices
+            .challenge_solve_status(db.get_ref(), event.id, challenge_id, user.id)
+            .await
     }
 
     async fn own_writeup_file_url(

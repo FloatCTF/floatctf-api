@@ -2,7 +2,7 @@ use crate::{
     api::prelude::*,
     db::WebDb,
     entity::{challenges, events, instances, sea_orm_active_enums::InstanceStatus, users},
-    modules::event::jeopardy::submit_practice,
+    modules::event::jeopardy_practice::JeopardyPracticeServices,
     strategies::event::{common, scoreboard::ScoreboardItem, trait_def::*, trend::TrendItem},
 };
 
@@ -12,14 +12,15 @@ pub struct JeopardyPractice;
 impl EventStrategy for JeopardyPractice {
     async fn submit(&self, ctx: &EventContext, sfr: SubmitFlagRequest) -> Result<()> {
         let instance_id = sfr.instance_id.ok_or(anyhow!("no instance_id"))?;
-        submit_practice(
-            ctx.db.get_ref(),
-            ctx.docker.get_ref(),
-            &ctx.user,
-            instance_id,
-            &sfr.flag,
-        )
-        .await
+        JeopardyPracticeServices
+            .submit_flag(
+                ctx.db.get_ref(),
+                ctx.docker.get_ref(),
+                &ctx.user,
+                instance_id,
+                &sfr.flag,
+            )
+            .await
     }
 
     async fn get_instance_by_challenge_id(
