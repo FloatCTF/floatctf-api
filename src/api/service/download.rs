@@ -1,5 +1,5 @@
 use crate::{
-    auth::{SuperAdminJwtGuard, UserJwtGuard},
+    api::extractor::auth::{SuperAdminJwtGuard, UserJwtGuard},
     db::WebRustfs,
     prelude::ReqCtx,
 };

@@ -13,9 +13,9 @@ use tracing::{error, info};
 use tracing_actix_web::TracingLogger;
 
 use crate::{
-    auth,
     config::seed_default_settings,
     core::AppConfig,
+    core::security::jwt,
     db,
     infrastructure::{audit::AuditService, database, docker, storage},
     log::LogService,
@@ -57,7 +57,7 @@ pub async fn run() -> std::io::Result<()> {
     config.log_source_summary();
 
     // JWT secret once for the process lifetime
-    auth::configure_jwt_secret(config.auth.jwt_secret.clone());
+    jwt::configure_jwt_secret(config.auth.jwt_secret.clone());
 
     // Infrastructure
     let db: db::WebDb = match database::connect(&config.database).await {

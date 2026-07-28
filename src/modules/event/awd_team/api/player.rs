@@ -5,8 +5,7 @@ use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 use uuid::Uuid;
 
 use crate::{
-    api::{UniError, UniResponse, UniResult},
-    auth::UserJwtGuard,
+    api::{UniError, UniResponse, UniResult, extractor::auth::UserJwtGuard},
     modules::event::awd_team::{
         repo::{gamebox_repo, round_repo},
         service::{flag_service, gamebox_service, score_service, submission_service},

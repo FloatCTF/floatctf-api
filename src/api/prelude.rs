@@ -1,9 +1,9 @@
 pub use crate::{
     api::{
         QueryParams, UniError, UniResponse, UniResult,
+        extractor::auth::{SuperAdminJwtGuard, UserJwtGuard},
         util::{none_if_empty, send_email},
     },
-    auth::{SuperAdminJwtGuard, UserJwtGuard},
     config::get_setting,
     db::{WebDb, WebDocker},
 };

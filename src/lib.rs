@@ -4,7 +4,6 @@
 //! The binary entry point (`main.rs`) calls `bootstrap::run()`.
 
 pub mod api;
-pub mod auth;
 pub mod bootstrap;
 pub mod config;
 pub mod core;

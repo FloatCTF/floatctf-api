@@ -1,8 +1,7 @@
 use std::{env, time::Duration};
 
 use crate::{
-    api::{UniError, UniResponse, UniResult},
-    auth::SuperAdminJwtGuard,
+    api::{UniError, UniResponse, UniResult, extractor::auth::SuperAdminJwtGuard},
     prelude::ReqCtx,
 };
 use actix_web::{get, web::Query};

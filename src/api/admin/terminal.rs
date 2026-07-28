@@ -7,7 +7,7 @@ use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
 use crate::api::prelude::*;
-use crate::auth::validate_jwt;
+use crate::core::security::jwt::validate_jwt;
 use crate::entity::super_admin;
 
 /// GET /api/admin/terminal/ws

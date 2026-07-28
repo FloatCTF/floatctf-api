@@ -3,7 +3,7 @@ use base64::Engine;
 use sea_orm::sqlx::{self, Column, Row, TypeInfo, postgres::PgRow};
 use serde_json::{Value, json};
 
-use crate::{api::prelude::*, auth::SuperAdminJwtGuard, prelude::*};
+use crate::{api::prelude::*, prelude::*};
 
 /// Maximum allowed SQL statement length (characters).
 const MAX_SQL_LENGTH: usize = 10_000;
