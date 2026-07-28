@@ -127,15 +127,25 @@ pub async fn run() -> std::io::Result<()> {
         task_scheduler_arc.clone(),
     ));
 
-    // AWD runtime + crypto (DockerRuntime wraps the shared Docker client)
+    // AWD runtimes + crypto
     let awd_containers: Arc<dyn fcmc::AwdContainerRuntime> =
         Arc::new(fcmc::DockerRuntime::new(docker.get_ref().clone()));
+    // Host WG/iptables requires privileges; default to Noop unless AWD_HOST_NETWORK=1.
+    let awd_network: Arc<dyn crate::awd::infrastructure::network::AwdNetworkRuntime> =
+        match std::env::var("AWD_HOST_NETWORK").as_deref() {
+            Ok("1") | Ok("true") | Ok("TRUE") => {
+                info!("AWD_HOST_NETWORK enabled — using HostNetworkRuntime");
+                Arc::new(crate::awd::infrastructure::network::HostNetworkRuntime::new())
+            }
+            _ => Arc::new(crate::awd::infrastructure::network::NoopNetworkRuntime),
+        };
 
     let awd_deps = match AwdCrypto::from_secret_bytes(config.auth.jwt_secret.as_bytes()) {
         Ok(crypto) => web::Data::new(AwdDependencies {
             crypto: Arc::new(crypto),
             publisher: publisher.clone(),
             containers: awd_containers.clone(),
+            network: awd_network.clone(),
         }),
         Err(e) => {
             error!(
@@ -149,6 +159,7 @@ pub async fn run() -> std::io::Result<()> {
                 ]))),
                 publisher: publisher.clone(),
                 containers: awd_containers,
+                network: awd_network,
             })
         }
     };

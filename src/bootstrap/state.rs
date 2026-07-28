@@ -8,6 +8,7 @@ use std::sync::Arc;
 use sea_orm::DatabaseConnection;
 
 use crate::awd::crypto::AwdCrypto;
+use crate::awd::infrastructure::network::AwdNetworkRuntime;
 use crate::core::AppConfig;
 use crate::infrastructure::audit::AuditService;
 use crate::infrastructure::realtime::EventPublisher;
@@ -51,6 +52,8 @@ pub struct AwdDependencies {
     pub publisher: Arc<dyn EventPublisher>,
     /// Docker-backed AWD container/network runtime.
     pub containers: Arc<dyn AwdContainerRuntime>,
+    /// Host WireGuard / firewall / conntrack runtime.
+    pub network: Arc<dyn AwdNetworkRuntime>,
 }
 
 impl AppState {

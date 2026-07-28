@@ -57,6 +57,7 @@ impl ChainNames {
 }
 
 /// Rendered iptables rules for a specific event phase.
+#[derive(Debug, Clone)]
 pub struct RenderedRules {
     pub iptables_restore_input: String,
     pub description: String,

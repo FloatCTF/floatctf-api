@@ -9,3 +9,4 @@
 pub mod command;
 pub mod conntrack;
 pub mod firewall;
+pub mod wireguard;
