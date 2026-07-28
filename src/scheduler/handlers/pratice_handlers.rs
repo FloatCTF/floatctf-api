@@ -1,7 +1,7 @@
 use crate::{
     db::{WebDb, WebDocker},
     entity::{events, scheduled_tasks, sea_orm_active_enums::EventType},
-    modules::instances::InstanceService,
+    modules::event::jeopardy::InstanceService,
     scheduler::{TaskHandler, TaskKey},
 };
 use async_trait::async_trait;

@@ -26,7 +26,7 @@ use crate::{
         users,
     },
     modules::event::common::application::player_service::{get_scoreboard, get_trend},
-    modules::submissions::scoring::calculate_next_dynamic_score,
+    modules::event::jeopardy::domain::scoring::calculate_next_dynamic_score,
     strategies::event::{ScoreboardItem, TrendItem},
 };
 

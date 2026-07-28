@@ -1,15 +1,18 @@
-pub use crate::api::prelude::*;
+//! Shared instance launch/destroy helpers for Jeopardy modes.
 
 pub use anyhow::{Context, Result, anyhow};
 
 use crate::{
+    config::get_setting,
     db::{WebDb, WebDocker},
     entity::{instances, users},
+    modules::event::jeopardy::application::instance_service::InstanceService,
 };
+use uuid::Uuid;
 
 /// InstanceLifecycle: launch / destroy / scheduled expire live here (fcmc is docker adapter).
 ///
-/// Launch and destroy both go through `InstanceService` (R4-C).
+/// Launch and destroy both go through `InstanceService`.
 
 pub async fn launch_instance(
     db: &WebDb,
@@ -20,10 +23,7 @@ pub async fn launch_instance(
     r#ref: String,
     flag_prefix: Option<String>,
 ) -> anyhow::Result<instances::Model> {
-    let service = crate::modules::instances::InstanceService::with_docker(
-        db.get_ref().clone(),
-        docker.get_ref().clone(),
-    );
+    let service = InstanceService::with_docker(db.get_ref().clone(), docker.get_ref().clone());
     service
         .launch(challenge_id, identifier, user_id, r#ref, flag_prefix)
         .await
@@ -40,15 +40,12 @@ pub async fn destroy_instance(
     id: Uuid,
     user: &users::Model,
 ) -> Result<()> {
-    let service = crate::modules::instances::InstanceService::with_docker(
-        db.get_ref().clone(),
-        docker.get_ref().clone(),
-    );
+    let service = InstanceService::with_docker(db.get_ref().clone(), docker.get_ref().clone());
     service.destroy_owned(id, user.id).await?;
     Ok(())
 }
 
-pub use super::dynamic_score::calculate_next_dynamic_score;
+pub use crate::modules::event::jeopardy::domain::scoring::calculate_next_dynamic_score;
 
 pub fn get_uuid_prefix(uuid: &Uuid) -> String {
     let uuid_str = uuid.to_string();

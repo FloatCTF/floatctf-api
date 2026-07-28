@@ -22,7 +22,7 @@ use crate::{
         sea_orm_active_enums::{EventTeamMemberRole, EventType},
         users,
     },
-    modules::submissions::scoring::calculate_next_dynamic_score,
+    modules::event::jeopardy::domain::scoring::calculate_next_dynamic_score,
     strategies::event::{self, EventStrategyFactory, ScoreboardItem, TrendItem},
 };
 

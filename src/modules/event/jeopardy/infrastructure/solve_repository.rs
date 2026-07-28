@@ -10,7 +10,7 @@ use crate::entity::{
     event_challenge_solves, event_challenges, event_team_members, event_teams, event_users,
 };
 
-use super::dto::SolveSubject;
+use crate::modules::event::jeopardy::domain::solve::SolveSubject;
 
 pub async fn find_team_id_for_user<C: ConnectionTrait>(
     db: &C,

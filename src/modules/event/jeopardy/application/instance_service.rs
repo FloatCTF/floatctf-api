@@ -15,10 +15,12 @@ use crate::{
     entity::{challenges, instances, sea_orm_active_enums::InstanceStatus, users},
 };
 
-use super::{
+use crate::modules::event::jeopardy::{
     domain::{CleanupFailure, CleanupReport},
-    repo,
-    runtime::{DockerInstanceRuntime, InstanceRuntime},
+    infrastructure::{
+        container_runtime::{DockerInstanceRuntime, InstanceRuntime},
+        instance_repository as repo,
+    },
 };
 
 #[derive(Clone)]

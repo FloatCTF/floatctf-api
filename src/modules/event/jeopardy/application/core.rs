@@ -1,26 +1,26 @@
 //! Shared Jeopardy launch + solve-status helpers.
-//! Formal flag scoring lives in `modules::submissions`.
+//! Formal flag scoring lives in `submission_service`.
 
 use anyhow::{Result, anyhow};
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, EntityTrait, JoinType, PaginatorTrait, QueryFilter, QuerySelect,
     RelationTrait, Set,
 };
+use uuid::Uuid;
 
 use crate::{
     entity::{
         event_challenge_solves, event_instances, event_team_members, instances,
         sea_orm_active_enums::InstanceStatus,
     },
-    modules::submissions::{
-        JeopardySubmissionService, JeopardySubmitRequest, SolveSubject as ModuleSolveSubject,
+    modules::event::jeopardy::{
+        application::{common, submission_service::JeopardySubmissionService},
+        domain::solve::{JeopardySubmitRequest, SolveSubject},
     },
-    strategies::event::{common, trait_def::EventContext},
+    strategies::event::trait_def::EventContext,
 };
-use uuid::Uuid;
 
-/// Who receives credit for a solve and how Instance is scoped.
-pub use crate::modules::submissions::SolveSubject;
+pub use crate::modules::event::jeopardy::domain::solve::SolveSubject as SolveSubjectReexport;
 
 pub async fn jeopardy_submit(
     ctx: &EventContext,
@@ -36,10 +36,7 @@ pub async fn jeopardy_submit(
             user_id: ctx.user.id,
             instance_id,
             flag: flag.to_string(),
-            subject: match subject {
-                SolveSubject::User => ModuleSolveSubject::User,
-                SolveSubject::Team => ModuleSolveSubject::Team,
-            },
+            subject,
         })
         .await
 }

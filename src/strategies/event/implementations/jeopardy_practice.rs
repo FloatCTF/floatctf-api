@@ -2,7 +2,7 @@ use crate::{
     api::prelude::*,
     db::WebDb,
     entity::{challenges, events, instances, sea_orm_active_enums::InstanceStatus, users},
-    modules::submissions::submit_practice,
+    modules::event::jeopardy::submit_practice,
     strategies::event::{common, scoreboard::ScoreboardItem, trait_def::*, trend::TrendItem},
 };
 

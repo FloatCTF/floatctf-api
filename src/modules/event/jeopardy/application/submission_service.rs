@@ -10,16 +10,17 @@ use tracing::error;
 use uuid::Uuid;
 
 use crate::{
+    config::get_setting,
     entity::{challenges, instances, sea_orm_active_enums::InstanceStatus, users},
-    modules::instances::InstanceService,
+    modules::event::jeopardy::{
+        application::instance_service::InstanceService,
+        domain::{
+            scoring::dynamic_score,
+            solve::{JeopardySubmitRequest, SolveSubject},
+        },
+        infrastructure::solve_repository as repo,
+    },
 };
-
-use super::{
-    dto::{JeopardySubmitRequest, SolveSubject},
-    repo,
-    scoring::dynamic_score,
-};
-use crate::config::get_setting;
 
 pub struct JeopardySubmissionService {
     db: DatabaseConnection,
