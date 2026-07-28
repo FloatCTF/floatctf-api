@@ -257,6 +257,8 @@ pub async fn deploy_awd_event(
     crate::awd::service::deploy_service::deploy_event(
         ctx.db.get_ref(),
         awd.containers.as_ref(),
+        awd.network.as_ref(),
+        awd.crypto.as_ref(),
         event_id,
     )
     .await

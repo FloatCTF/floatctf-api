@@ -149,8 +149,28 @@ pub async fn execute_reset(
         .clone()
         .unwrap_or_else(|| format!("fctf-awd-{}", &ctx.event_id.to_string()[..8]));
 
-    // Password re-injection uses a session placeholder when ciphertext decrypt is unavailable;
-    // deploy-time encrypted passwords should be decrypted via AwdCrypto in a follow-up.
+    let password = {
+        use crate::awd::crypto::{AwdCrypto, EncryptedBlob};
+        let team_net = awd_team_networks::Entity::find()
+            .filter(awd_team_networks::Column::EventId.eq(ctx.event_id))
+            .filter(awd_team_networks::Column::TeamId.eq(instance.team_id))
+            .one(db)
+            .await
+            .map_err(|e| AwdError::Database(e.to_string()))?
+            .ok_or_else(|| AwdError::NotFound("team network not found".into()))?;
+        let crypto = AwdCrypto::from_env_secret().map_err(|e| AwdError::Crypto(e.to_string()))?;
+        let blob = EncryptedBlob {
+            ciphertext: team_net.ssh_password_ciphertext,
+            nonce: team_net.ssh_password_nonce,
+            key_version: team_net.key_version,
+        };
+        let aad = AwdCrypto::build_aad(ctx.event_id, "ssh_password");
+        let bytes = crypto
+            .decrypt(&blob, &aad)
+            .map_err(|e| AwdError::Crypto(e.to_string()))?;
+        String::from_utf8(bytes).map_err(|e| AwdError::Crypto(e.to_string()))?
+    };
+
     let recreate_spec = fcmc::GameBoxSpec {
         event_id: ctx.event_id,
         team_id: instance.team_id,
@@ -161,12 +181,15 @@ pub async fn execute_reset(
         network_name,
         fixed_ip: instance.gamebox_ip.clone(),
         username: template.username.clone(),
-        password: "reset-pending".to_string(),
+        password,
         cpu_millis: template.cpu_millis,
         memory_bytes: template.memory_bytes,
         pids_limit: template.pids_limit,
         healthcheck: None,
-        extra_hosts: vec![],
+        extra_hosts: vec![
+            format!("flagserver:{}", awd_event.flagserver_ip),
+            format!("judgeserver:{}", awd_event.judgeserver_ip),
+        ],
         labels: std::collections::HashMap::new(),
     };
 
