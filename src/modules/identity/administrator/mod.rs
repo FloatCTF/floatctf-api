@@ -1,7 +1,12 @@
 //! Super-admin login and admin CRUD for administrators.
 
-use crate::api::admin::dto::DeleteItemsRequest;
-use crate::api::dto::{SuperAdminDto, map_dto_vec};
+pub mod dto;
+pub use dto::SuperAdminDto;
+
+
+use crate::api::dto::DeleteItemsRequest;
+use crate::api::dto::map_dto_vec;
+
 use crate::api::extractor::auth::SuperAdminJwtGuard;
 use crate::api::prelude::*;
 use crate::core::security::jwt::{Role, gen_jwt_token};

@@ -2,6 +2,7 @@
 
 mod api;
 mod application;
-mod dto;
+pub mod dto;
+pub use dto::{WeaponsDto, CreateWeaponRequest, PatchWeaponRequest, WeaponForm};
 
 pub use api::{configure_admin_routes, configure_player_routes};

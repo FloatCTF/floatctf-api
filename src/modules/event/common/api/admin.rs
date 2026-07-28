@@ -1,8 +1,10 @@
 //! Admin event HTTP handlers — thin adapters over `modules::event::common::application::admin_service`.
 
-use crate::api::dto::{EventsDto, map_dto_vec};
+use crate::api::dto::map_dto_vec;
+
+use crate::modules::event::common::api::EventsDto;
 use crate::{
-    api::{admin::dto::DeleteItemsRequest, prelude::*, sea_orm_utils::query_query},
+    api::{dto::DeleteItemsRequest, prelude::*, sea_orm_utils::query_query},
     entity::events,
     modules::event::common::application::admin_service::{self as svc},
 };

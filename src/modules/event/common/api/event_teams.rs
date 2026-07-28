@@ -2,10 +2,11 @@ use std::str::FromStr;
 
 use sea_orm::Condition;
 
-use crate::api::dto::{EventTeamMembersDto, EventTeamsDto};
+use crate::modules::event::common::api::EventTeamMembersDto;
+use crate::modules::event::common::api::EventTeamsDto;
 use crate::{
     api::{
-        FilterMapping, admin::dto::DeleteItemsRequest, apply_filters, prelude::*,
+        FilterMapping, dto::DeleteItemsRequest, apply_filters, prelude::*,
         sea_orm_utils::paginate_query,
     },
     entity::{

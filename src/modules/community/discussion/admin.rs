@@ -4,10 +4,12 @@ use std::str::FromStr;
 
 use sea_orm::Condition;
 
-use crate::api::dto::{DiscussionsDto, map_dto_vec};
+use crate::api::dto::map_dto_vec;
+
+use crate::modules::community::discussion::DiscussionsDto;
 use crate::{
     api::{
-        FilterMapping, admin::dto::DeleteItemsRequest, apply_filters, prelude::*,
+        FilterMapping, dto::DeleteItemsRequest, apply_filters, prelude::*,
         sea_orm_utils::paginate_query,
     },
     entity::discussions,

@@ -1,6 +1,8 @@
 //! Admin challenge import / check / docker image build.
 
-use crate::api::dto::{ChallengesDto, map_dto_vec};
+use crate::api::dto::map_dto_vec;
+
+use crate::modules::challenge::catalog::ChallengesDto;
 use crate::api::prelude::*;
 use crate::entity::{challenges, prelude::Challenges};
 use crate::modules::challenge::metadata::generate_safe_name;

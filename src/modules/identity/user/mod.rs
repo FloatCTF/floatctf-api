@@ -1,11 +1,16 @@
 //! User profile (player) and admin user CRUD.
 
+pub mod dto;
+pub use dto::UsersDto;
+
+
 use std::str::FromStr;
 
-use crate::api::dto::{UsersDto, map_dto_vec};
+use crate::api::dto::map_dto_vec;
+
 use crate::api::extractor::auth::{SuperAdminJwtGuard, UserJwtGuard};
 use crate::api::prelude::*;
-use crate::api::{FilterMapping, admin::dto::DeleteItemsRequest, sea_orm_utils::query_query};
+use crate::api::{FilterMapping, dto::DeleteItemsRequest, sea_orm_utils::query_query};
 use crate::entity::users;
 use argon2::{
     Argon2,

@@ -2,6 +2,16 @@
 //! Docker, scheduled tasks, database console, downloads, uploads, terminal,
 //! and the generic admin instance browser.
 
+
+mod announcements_dto;
+mod logs_dto;
+mod scheduled_tasks_dto;
+mod settings_dto;
+pub use announcements_dto::AnnouncementsDto;
+pub use logs_dto::LogsDto;
+pub use scheduled_tasks_dto::ScheduledTasksDto;
+pub use settings_dto::SettingsDto;
+
 mod announcements;
 mod database;
 mod docker;

@@ -1,5 +1,24 @@
 //! HTTP handlers for common event operations.
 
+
+pub mod dto;
+pub mod event_announcement_dto;
+pub mod event_challenge_dto;
+pub mod event_log_dto;
+pub mod event_team_dto;
+pub mod event_team_member_dto;
+pub mod event_user_dto;
+pub mod writeup_dto;
+
+pub use dto::EventsDto;
+pub use event_announcement_dto::EventAnnouncementsDto;
+pub use event_challenge_dto::EventChallengesDto;
+pub use event_log_dto::EventLogsDto;
+pub use event_team_dto::EventTeamsDto;
+pub use event_team_member_dto::EventTeamMembersDto;
+pub use event_user_dto::EventUsersDto;
+pub use writeup_dto::EventWriteupDto;
+
 pub mod admin;
 pub mod event_announcements;
 pub mod event_challenges;

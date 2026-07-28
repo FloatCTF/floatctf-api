@@ -4,7 +4,10 @@ use std::str::FromStr;
 
 use sea_orm::Condition;
 
-use crate::api::dto::{ChallengesDto, InstancesDto, map_dto_vec};
+use crate::api::dto::map_dto_vec;
+
+use crate::modules::challenge::catalog::ChallengesDto;
+use crate::modules::event::jeopardy::api::InstancesDto;
 use crate::{
     api::{FilterMapping, apply_filters, prelude::*, sea_orm_utils::paginate_query},
     entity::{challenges, instances, sea_orm_active_enums::InstanceStatus},

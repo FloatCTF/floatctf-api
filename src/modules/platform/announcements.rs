@@ -2,10 +2,12 @@ use std::str::FromStr;
 
 use sea_orm::Condition;
 
-use crate::api::dto::{AnnouncementsDto, map_dto_vec};
+use crate::api::dto::map_dto_vec;
+
+use crate::modules::platform::AnnouncementsDto;
 use crate::{
     api::{
-        FilterMapping, admin::dto::DeleteItemsRequest, apply_filters, prelude::*,
+        FilterMapping, dto::DeleteItemsRequest, apply_filters, prelude::*,
         sea_orm_utils::paginate_query,
     },
     entity::{announcements, super_admin},

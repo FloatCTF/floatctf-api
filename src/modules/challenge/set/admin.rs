@@ -4,9 +4,12 @@ use std::str::FromStr;
 
 use sea_orm::Condition;
 
-use crate::api::dto::{ChallengeSetsDto, ChallengesDto, map_dto_vec};
+use crate::api::dto::map_dto_vec;
+
+use crate::modules::challenge::set::ChallengeSetsDto;
+use crate::modules::challenge::catalog::ChallengesDto;
 use crate::{
-    api::{FilterMapping, admin::dto::DeleteItemsRequest, prelude::*, sea_orm_utils::query_query},
+    api::{FilterMapping, dto::DeleteItemsRequest, prelude::*, sea_orm_utils::query_query},
     entity::{challenge_set_items, challenge_sets, challenges},
 };
 

@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use super::{CommentWithAuthor, CreateCommentRequest, PatchCommentRequest};
-use crate::api::dto::DiscussionCommentsDto;
+use crate::modules::community::comment::DiscussionCommentsDto;
 use crate::{
     api::{prelude::*, sea_orm_utils::paginate_query},
     entity::{discussion_comments, discussions, users},

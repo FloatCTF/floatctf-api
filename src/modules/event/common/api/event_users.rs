@@ -5,7 +5,7 @@ use sea_orm::Condition;
 use crate::{
     api::{
         FilterMapping,
-        admin::dto::DeleteItemsRequest,
+        dto::DeleteItemsRequest,
         apply_filters,
         prelude::*,
         sea_orm_utils::{CrossFilterMapping, paginate_query, resolve_cross_filters},

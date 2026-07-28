@@ -1,8 +1,10 @@
 //! Admin challenge catalog CRUD handlers.
 
-use crate::api::dto::{ChallengesDto, map_dto_vec};
+use crate::api::dto::map_dto_vec;
+
+use crate::modules::challenge::catalog::ChallengesDto;
 use crate::{
-    api::{FilterMapping, admin::dto::DeleteItemsRequest, prelude::*, sea_orm_utils::query_query},
+    api::{FilterMapping, dto::DeleteItemsRequest, prelude::*, sea_orm_utils::query_query},
     entity::{challenges, prelude::Challenges},
 };
 

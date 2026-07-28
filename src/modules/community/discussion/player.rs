@@ -5,7 +5,7 @@ use std::{collections::HashMap, str::FromStr};
 use sea_orm::Condition;
 
 use super::{CreateDiscussionRequest, DiscussionWithAuthor, PatchDiscussionRequest};
-use crate::api::dto::DiscussionsDto;
+use crate::modules::community::discussion::DiscussionsDto;
 use crate::{
     api::{FilterMapping, apply_filters, prelude::*, sea_orm_utils::paginate_query},
     entity::{discussion_likes, discussions, users},

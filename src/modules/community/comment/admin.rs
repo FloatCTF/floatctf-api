@@ -1,6 +1,8 @@
 //! Admin comment handlers — `/api/admin/discussions/{id}/comments`.
 
-use crate::api::dto::{DiscussionCommentsDto, map_dto_vec};
+use crate::api::dto::map_dto_vec;
+
+use crate::modules::community::comment::DiscussionCommentsDto;
 use crate::{
     api::{prelude::*, sea_orm_utils::paginate_query},
     entity::discussion_comments,

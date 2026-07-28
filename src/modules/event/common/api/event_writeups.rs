@@ -2,7 +2,9 @@ use std::str::FromStr;
 
 use sea_orm::Condition;
 
-use crate::api::dto::{EventWriteupDto, map_dto_vec};
+use crate::api::dto::map_dto_vec;
+
+use crate::modules::event::common::api::EventWriteupDto;
 use crate::{
     api::{FilterMapping, apply_filters, prelude::*, sea_orm_utils::paginate_query},
     entity::event_writeup,

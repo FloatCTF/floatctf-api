@@ -1,6 +1,8 @@
-use crate::api::dto::{SettingsDto, map_dto_vec};
+use crate::api::dto::map_dto_vec;
+
+use crate::modules::platform::SettingsDto;
 use crate::{
-    api::{admin::dto::DeleteItemsRequest, prelude::*},
+    api::{dto::DeleteItemsRequest, prelude::*},
     entity::{sea_orm_active_enums::SettingValueType, settings},
 };
 

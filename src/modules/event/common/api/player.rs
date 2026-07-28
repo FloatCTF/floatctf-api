@@ -1,8 +1,11 @@
 //! Player event HTTP handlers — thin adapters over `modules::event::common::application::player_service`.
 
-use crate::api::dto::{
-    EventAnnouncementsDto, EventTeamsDto, EventUsersDto, InstancesDto, map_dto_vec,
-};
+use crate::api::dto::map_dto_vec;
+
+use crate::modules::event::common::api::EventAnnouncementsDto;
+use crate::modules::event::common::api::EventTeamsDto;
+use crate::modules::event::common::api::EventUsersDto;
+use crate::modules::event::jeopardy::api::InstancesDto;
 use crate::{
     api::{apply_filters, prelude::*},
     entity::{event_announcements, event_teams, event_users, events, instances},

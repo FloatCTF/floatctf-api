@@ -4,7 +4,9 @@ use actix_web::web;
 
 use sea_orm::Condition;
 
-use crate::api::dto::{InstancesDto, map_dto_vec};
+use crate::api::dto::map_dto_vec;
+
+use crate::modules::event::jeopardy::api::InstancesDto;
 use crate::{
     api::{FilterMapping, apply_filters, prelude::*, sea_orm_utils::paginate_query},
     entity::{events, instances, sea_orm_active_enums::InstanceStatus},

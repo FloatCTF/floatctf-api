@@ -2,11 +2,13 @@ use std::str::FromStr;
 
 use sea_orm::Condition;
 
-use crate::api::dto::{EventChallengesDto, map_dto_vec};
+use crate::api::dto::map_dto_vec;
+
+use crate::modules::event::common::api::EventChallengesDto;
 use crate::{
     api::{
         FilterMapping,
-        admin::dto::DeleteItemsRequest,
+        dto::DeleteItemsRequest,
         apply_filters,
         prelude::*,
         sea_orm_utils::{CrossFilterMapping, paginate_query, resolve_cross_filters},

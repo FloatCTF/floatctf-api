@@ -6,9 +6,11 @@ use sea_orm::Condition;
 
 use super::application;
 use super::dto::{CreateWeaponRequest, PatchWeaponRequest, WeaponForm};
-use crate::api::dto::{WeaponsDto, map_dto_vec};
+use crate::api::dto::map_dto_vec;
+
+use crate::modules::weapon::WeaponsDto;
 use crate::{
-    api::{FilterMapping, admin::dto::DeleteItemsRequest, prelude::*, sea_orm_utils::query_query},
+    api::{FilterMapping, dto::DeleteItemsRequest, prelude::*, sea_orm_utils::query_query},
     entity::weapons,
 };
 

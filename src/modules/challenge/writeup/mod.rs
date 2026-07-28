@@ -1,6 +1,9 @@
 //! Challenge writeup handlers (player).
 
-use crate::api::dto::ChallengeWriteupDto;
+pub mod dto;
+pub use dto::ChallengeWriteupDto;
+
+
 use crate::{
     api::{FilterMapping, apply_filters, prelude::*, sea_orm_utils::paginate_query},
     entity::{challenge_writeup, challenges, users},
