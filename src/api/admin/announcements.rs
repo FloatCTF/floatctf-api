@@ -2,6 +2,7 @@ use std::str::FromStr;
 
 use sea_orm::Condition;
 
+use crate::api::dto::{AnnouncementsDto, map_dto_vec};
 use crate::{
     api::{
         FilterMapping, admin::dto::DeleteItemsRequest, apply_filters, prelude::*,
@@ -17,7 +18,7 @@ pub async fn get_announcements(
     _user: SuperAdminJwtGuard,
     ctx: ReqCtx,
     query_params: Query<QueryParams>,
-) -> UniResult<Vec<announcements::Model>> {
+) -> UniResult<Vec<AnnouncementsDto>> {
     let mut query_params = query_params.0;
 
     let mappings = [
@@ -52,7 +53,7 @@ pub async fn get_announcements(
 
     query_params.total = Some(total_items);
 
-    UniResponse::ok_meta(items.into(), query_params.into()).into()
+    UniResponse::ok_meta(Some(map_dto_vec(items)), query_params.into()).into()
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -67,7 +68,7 @@ pub async fn create_announcement(
     user: SuperAdminJwtGuard,
     ctx: ReqCtx,
     car: Json<CreateAnnouncementRequest>,
-) -> UniResult<announcements::Model> {
+) -> UniResult<AnnouncementsDto> {
     let car = car.into_inner();
     let user = user.into_inner();
     let publisher_id = user.id;
@@ -105,7 +106,7 @@ pub async fn create_announcement(
         )
         .await;
 
-    UniResponse::ok(announcement.into()).into()
+    UniResponse::ok(Some(announcement.into())).into()
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -121,7 +122,7 @@ pub async fn patch_announcement(
     ctx: ReqCtx,
     announcement_id: Path<Uuid>,
     par: Json<PatchAnnouncementRequest>,
-) -> UniResult<announcements::Model> {
+) -> UniResult<AnnouncementsDto> {
     let user = user.into_inner();
     let announcement_id = announcement_id.into_inner();
     let par = par.into_inner();
@@ -156,7 +157,7 @@ pub async fn patch_announcement(
         )
         .await;
 
-    UniResponse::ok(announcement.into()).into()
+    UniResponse::ok(Some(announcement.into())).into()
 }
 
 /// DELETE /api/admin/announcements

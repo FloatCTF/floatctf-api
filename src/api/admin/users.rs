@@ -1,5 +1,6 @@
 use std::str::FromStr;
 
+use crate::api::dto::{UsersDto, map_dto_vec};
 use crate::{
     api::{FilterMapping, admin::dto::DeleteItemsRequest, prelude::*, sea_orm_utils::query_query},
     entity::users,
@@ -25,7 +26,7 @@ pub async fn create_user(
     admin: SuperAdminJwtGuard,
     ctx: ReqCtx,
     cur: Json<CreateUserRequest>,
-) -> UniResult<users::Model> {
+) -> UniResult<UsersDto> {
     let admin = admin.into_inner();
     let cur = cur.into_inner();
 
@@ -64,7 +65,7 @@ pub async fn create_user(
         )
         .await;
 
-    UniResponse::ok(user.into()).into()
+    UniResponse::ok(Some(user.into())).into()
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -82,7 +83,7 @@ pub async fn patch_user(
     ctx: ReqCtx,
     pur: Json<PathUserRequest>,
     user_id: Path<Uuid>,
-) -> UniResult<users::Model> {
+) -> UniResult<UsersDto> {
     let admin = admin.into_inner();
     let pur = pur.into_inner();
     let user_id = user_id.into_inner();
@@ -137,7 +138,7 @@ pub async fn patch_user(
         )
         .await;
 
-    UniResponse::ok(user.into()).into()
+    UniResponse::ok(Some(user.into())).into()
 }
 
 /// GET /api/admin/users
@@ -146,7 +147,7 @@ pub async fn get_users(
     _user: SuperAdminJwtGuard,
     ctx: ReqCtx,
     query_params: Query<QueryParams>,
-) -> UniResult<Vec<users::Model>> {
+) -> UniResult<Vec<UsersDto>> {
     let mut query_params = query_params.0;
 
     let mappings = [
@@ -183,7 +184,7 @@ pub async fn get_users(
 
     query_params.total = Some(total_items);
 
-    UniResponse::ok_meta(items.into(), query_params.into()).into()
+    UniResponse::ok_meta(Some(map_dto_vec(items)), query_params.into()).into()
 }
 
 /// GET /api/admin/users/{id}
@@ -192,14 +193,14 @@ pub async fn get_user(
     _user: SuperAdminJwtGuard,
     ctx: ReqCtx,
     user_id: Path<Uuid>,
-) -> UniResult<users::Model> {
+) -> UniResult<UsersDto> {
     let user_id = user_id.into_inner();
     let model = users::Entity::find_by_id(user_id)
         .one(ctx.db.get_ref())
         .await?
         .ok_or(UniError::NotFound(format!(" {} not exist", user_id)))?;
 
-    UniResponse::ok(model.into()).into()
+    UniResponse::ok(Some(model.into())).into()
 }
 
 /// DELETE /api/admin/users

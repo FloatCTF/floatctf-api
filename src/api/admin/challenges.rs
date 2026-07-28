@@ -1,3 +1,4 @@
+use crate::api::dto::{ChallengesDto, map_dto_vec};
 use crate::{
     api::{FilterMapping, admin::dto::DeleteItemsRequest, prelude::*, sea_orm_utils::query_query},
     auth::SuperAdminJwtGuard,
@@ -32,7 +33,7 @@ pub async fn create_challenge(
     user: SuperAdminJwtGuard,
     ctx: ReqCtx,
     ccr: Json<CreateChallengeRequest>,
-) -> UniResult<challenges::Model> {
+) -> UniResult<ChallengesDto> {
     let user = user.into_inner();
     let ccr = ccr.into_inner();
 
@@ -61,7 +62,7 @@ pub async fn create_challenge(
         )
         .await;
 
-    UniResponse::ok(challenge.into()).into()
+    UniResponse::ok(Some(challenge.into())).into()
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -80,7 +81,7 @@ pub async fn patch_challenge(
     ctx: ReqCtx,
     pcr: Json<PatchChallengeRequest>,
     challenge_id: Path<Uuid>,
-) -> UniResult<challenges::Model> {
+) -> UniResult<ChallengesDto> {
     let user = user.into_inner();
     let pcr = pcr.into_inner();
     let challenge_id = challenge_id.into_inner();
@@ -129,7 +130,7 @@ pub async fn patch_challenge(
         )
         .await;
 
-    UniResponse::ok(challenge.into()).into()
+    UniResponse::ok(Some(challenge.into())).into()
 }
 
 /// GET /api/admin/challenges
@@ -138,7 +139,7 @@ pub async fn get_challenges(
     _user: SuperAdminJwtGuard,
     ctx: ReqCtx,
     query_params: Query<QueryParams>,
-) -> UniResult<Vec<challenges::Model>> {
+) -> UniResult<Vec<ChallengesDto>> {
     let mut query_params = query_params.0;
 
     let mappings = [
@@ -181,7 +182,7 @@ pub async fn get_challenges(
 
     query_params.total = Some(total_items);
 
-    UniResponse::ok_meta(items.into(), query_params.into()).into()
+    UniResponse::ok_meta(Some(map_dto_vec(items)), query_params.into()).into()
 }
 
 /// GET /api/admin/challenges/{challenge_id}
@@ -190,13 +191,13 @@ pub async fn get_challenge(
     _user: SuperAdminJwtGuard,
     ctx: ReqCtx,
     id: Path<Uuid>,
-) -> UniResult<challenges::Model> {
+) -> UniResult<ChallengesDto> {
     let model = Challenges::find_by_id(*id)
         .one(ctx.db.get_ref())
         .await?
         .ok_or(UniError::NotFound(format!(" {} not exist", id)))?;
 
-    UniResponse::ok(model.into()).into()
+    UniResponse::ok(Some(model.into())).into()
 }
 
 /// DELETE /api/admin/challenges
@@ -259,7 +260,7 @@ pub async fn web_import_challenge(
     user: SuperAdminJwtGuard,
     ctx: ReqCtx,
     MultipartForm(form): MultipartForm<UploadForm>,
-) -> UniResult<Vec<challenges::Model>> {
+) -> UniResult<Vec<ChallengesDto>> {
     let user = user.into_inner();
     let mut will_insert_toml_strs = Vec::new();
     let mut inserted_challenges = Vec::new();
@@ -319,7 +320,7 @@ pub async fn web_import_challenge(
         )
         .await;
 
-    UniResponse::ok(inserted_challenges.into()).into()
+    UniResponse::ok(Some(map_dto_vec(inserted_challenges))).into()
 }
 
 pub async fn import_challenge(

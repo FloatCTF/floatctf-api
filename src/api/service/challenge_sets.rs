@@ -2,6 +2,7 @@ use std::str::FromStr;
 
 use sea_orm::Condition;
 
+use crate::api::dto::{ChallengeSetsDto, ChallengesDto, map_dto_vec};
 use crate::{
     api::{FilterMapping, prelude::*, sea_orm_utils::query_query},
     entity::{challenge_set_items, challenge_sets, challenges},
@@ -14,7 +15,7 @@ pub async fn get_challenge_sets(
     _user: UserJwtGuard,
     ctx: ReqCtx,
     query_params: Query<QueryParams>,
-) -> UniResult<Vec<challenge_sets::Model>> {
+) -> UniResult<Vec<ChallengeSetsDto>> {
     let mut query_params = query_params.0;
 
     let mappings = [
@@ -48,7 +49,7 @@ pub async fn get_challenge_sets(
     .await?;
 
     query_params.total = Some(total_items);
-    UniResponse::ok_meta(items.into(), query_params.into()).into()
+    UniResponse::ok_meta(Some(map_dto_vec(items)), query_params.into()).into()
 }
 
 /// GET /api/challenge_sets/{challenge_set_id}
@@ -57,7 +58,7 @@ pub async fn get_challenge_set(
     _user: UserJwtGuard,
     ctx: ReqCtx,
     challenge_set_id: Path<Uuid>,
-) -> UniResult<Vec<challenges::Model>> {
+) -> UniResult<Vec<ChallengesDto>> {
     let challenge_set_id = challenge_set_id.into_inner();
     let challenges = challenges::Entity::find()
         // 只查在该 set 里的 challenge
@@ -74,5 +75,5 @@ pub async fn get_challenge_set(
         .all(ctx.db.get_ref())
         .await?;
 
-    UniResponse::ok(challenges.into()).into()
+    UniResponse::ok(Some(map_dto_vec(challenges))).into()
 }

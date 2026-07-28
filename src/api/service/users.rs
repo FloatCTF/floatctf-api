@@ -1,3 +1,4 @@
+use crate::api::dto::UsersDto;
 use crate::{
     api::prelude::*,
     auth::{Role, UserJwtGuard, gen_jwt_token, validate_jwt},
@@ -129,10 +130,10 @@ pub async fn create_user(ctx: ReqCtx, cur: Json<CreateUserRequest>) -> UniResult
 
 /// GET /api/users/me
 #[get("/me")]
-pub async fn get_me(user: UserJwtGuard) -> UniResult<users::Model> {
+pub async fn get_me(user: UserJwtGuard) -> UniResult<UsersDto> {
     let mut user = user.into_inner();
     user.password = "".to_string();
-    UniResponse::ok(user.into()).into()
+    UniResponse::ok(Some(user.into())).into()
 }
 
 #[derive(Debug, Serialize, Deserialize)]

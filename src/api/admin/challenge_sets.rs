@@ -2,6 +2,7 @@ use std::str::FromStr;
 
 use sea_orm::Condition;
 
+use crate::api::dto::{ChallengeSetsDto, ChallengesDto, map_dto_vec};
 use crate::{
     api::{FilterMapping, admin::dto::DeleteItemsRequest, prelude::*, sea_orm_utils::query_query},
     entity::{challenge_set_items, challenge_sets, challenges},
@@ -20,7 +21,7 @@ pub async fn create_challenge_set(
     user: SuperAdminJwtGuard,
     ctx: ReqCtx,
     csr: Json<CreateChallengeSetRequest>,
-) -> UniResult<challenge_sets::Model> {
+) -> UniResult<ChallengeSetsDto> {
     let user = user.into_inner();
     let csr = csr.into_inner();
     let challenge_set = challenge_sets::ActiveModel {
@@ -71,7 +72,7 @@ pub async fn patch_challenge_set(
     ctx: ReqCtx,
     challenge_set_id: Path<Uuid>,
     psr: Json<PatchChallengeSetRequest>,
-) -> UniResult<challenge_sets::Model> {
+) -> UniResult<ChallengeSetsDto> {
     let user = user.into_inner();
     let challenge_set_id = challenge_set_id.into_inner();
     let psr = psr.into_inner();
@@ -103,7 +104,7 @@ pub async fn patch_challenge_set(
         )
         .await;
 
-    UniResponse::ok(challenge_set.into()).into()
+    UniResponse::ok(Some(challenge_set.into())).into()
 }
 
 /// DELETE /api/admin/challenge_sets
@@ -143,7 +144,7 @@ pub async fn get_challenge_sets(
     _user: SuperAdminJwtGuard,
     ctx: ReqCtx,
     query_params: Query<QueryParams>,
-) -> UniResult<Vec<challenge_sets::Model>> {
+) -> UniResult<Vec<ChallengeSetsDto>> {
     let mut query_params = query_params.0;
 
     let mappings = [
@@ -176,7 +177,7 @@ pub async fn get_challenge_sets(
     .await?;
 
     query_params.total = Some(total_items);
-    UniResponse::ok_meta(items.into(), query_params.into()).into()
+    UniResponse::ok_meta(Some(map_dto_vec(items)), query_params.into()).into()
 }
 
 /// GET /api/admin/challenge_sets/{challenge_set_id}
@@ -186,7 +187,7 @@ pub async fn get_challenge_set(
     ctx: ReqCtx,
     challenge_set_id: Path<Uuid>,
     query_params: Query<QueryParams>,
-) -> UniResult<Vec<challenges::Model>> {
+) -> UniResult<Vec<ChallengesDto>> {
     let challenge_set_id = challenge_set_id.into_inner();
     let mut query_params = query_params.0;
 
@@ -221,7 +222,7 @@ pub async fn get_challenge_set(
     };
 
     query_params.total = Some(total_items);
-    UniResponse::ok_meta(items.into(), query_params.into()).into()
+    UniResponse::ok_meta(Some(map_dto_vec(items)), query_params.into()).into()
 }
 
 /// DELETE /api/admin/challenge_sets/{challenge_set_id}/challenges

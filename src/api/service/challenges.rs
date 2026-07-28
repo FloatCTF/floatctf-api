@@ -2,6 +2,7 @@ use std::str::FromStr;
 
 use sea_orm::Condition;
 
+use crate::api::dto::{ChallengesDto, InstancesDto, map_dto_vec};
 use crate::{
     api::{FilterMapping, apply_filters, prelude::*, sea_orm_utils::paginate_query},
     entity::{challenges, instances, sea_orm_active_enums::InstanceStatus},
@@ -14,7 +15,7 @@ pub async fn get_challenges(
     _user: UserJwtGuard,
     ctx: ReqCtx,
     query_params: Query<QueryParams>,
-) -> UniResult<Vec<challenges::Model>> {
+) -> UniResult<Vec<ChallengesDto>> {
     let mut query_params = query_params.0;
 
     let mappings = [
@@ -53,7 +54,7 @@ pub async fn get_challenges(
 
     query_params.total = Some(total_items);
 
-    UniResponse::ok_meta(items.into(), query_params.into()).into()
+    UniResponse::ok_meta(Some(map_dto_vec(items)), query_params.into()).into()
 }
 
 /// GET /api/challenges/{challenge_id}
@@ -62,14 +63,14 @@ pub async fn get_challenge(
     _user: UserJwtGuard,
     ctx: ReqCtx,
     challenge_id: Path<Uuid>,
-) -> UniResult<challenges::Model> {
+) -> UniResult<ChallengesDto> {
     let challenge_id = challenge_id.into_inner();
     match challenges::Entity::find_by_id(challenge_id)
         .filter(challenges::Column::Hidden.eq(false))
         .one(ctx.db.get_ref())
         .await?
     {
-        Some(model) => UniResponse::ok(model.into()).into(),
+        Some(model) => UniResponse::ok(Some(model.into())).into(),
         None => UniError::NotFound(format!(" {} not exist", challenge_id)).into(),
     }
 }
@@ -80,7 +81,7 @@ pub async fn get_challenge_instance(
     user: UserJwtGuard,
     ctx: ReqCtx,
     challenge_id: Path<Uuid>,
-) -> UniResult<instances::Model> {
+) -> UniResult<InstancesDto> {
     let user = user.into_inner();
     let challenge_id = challenge_id.into_inner();
 
@@ -92,5 +93,5 @@ pub async fn get_challenge_instance(
         .one(ctx.db.get_ref())
         .await?;
 
-    UniResponse::ok(instance).into()
+    UniResponse::ok(instance.map(Into::into)).into()
 }

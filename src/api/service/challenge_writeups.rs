@@ -1,3 +1,4 @@
+use crate::api::dto::ChallengeWriteupDto;
 use crate::{
     api::{FilterMapping, apply_filters, prelude::*, sea_orm_utils::paginate_query},
     auth::UserJwtGuard,
@@ -13,7 +14,7 @@ pub async fn get_challenge_writeup(
     user: UserJwtGuard,
     ctx: ReqCtx,
     challenge_id: Path<Uuid>,
-) -> UniResult<challenge_writeup::Model> {
+) -> UniResult<ChallengeWriteupDto> {
     let user = user.into_inner();
     let challenge_id = challenge_id.into_inner();
 
@@ -24,7 +25,7 @@ pub async fn get_challenge_writeup(
         .await?;
 
     match writeup {
-        Some(writeup) => UniResponse::ok(writeup.into()).into(),
+        Some(writeup) => UniResponse::ok(Some(writeup.into())).into(),
         None => {
             UniError::NotFound(format!("Writeup for challenge {} not found", challenge_id)).into()
         }
@@ -43,7 +44,7 @@ pub async fn create_challenge_writeup(
     ctx: ReqCtx,
     challenge_id: Path<Uuid>,
     ccw: Json<CreateChallengeWriteup>,
-) -> UniResult<challenge_writeup::Model> {
+) -> UniResult<ChallengeWriteupDto> {
     let user = user.into_inner();
     let ccw = ccw.into_inner();
     let challenge_id = challenge_id.into_inner();
@@ -99,7 +100,7 @@ pub async fn create_challenge_writeup(
         }
     };
 
-    Ok(UniResponse::ok(wp.into()).into())
+    Ok(UniResponse::ok(Some(wp.into())).into())
 }
 
 #[derive(Debug, Serialize, Deserialize)]
