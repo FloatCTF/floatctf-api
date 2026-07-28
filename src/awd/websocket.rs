@@ -72,12 +72,7 @@ pub fn attack_success(
 }
 
 /// Publish a score change event.
-pub fn score_changed(
-    event_id: Uuid,
-    team_id: Uuid,
-    new_total: i64,
-    delta: i64,
-) -> AwdEvent {
+pub fn score_changed(event_id: Uuid, team_id: Uuid, new_total: i64, delta: i64) -> AwdEvent {
     AwdEvent::new(
         "score.changed",
         event_id,
@@ -168,19 +163,11 @@ pub fn team_unbanned(event_id: Uuid, team_id: Uuid) -> AwdEvent {
 
 /// Publish an event lifecycle event.
 pub fn event_paused(event_id: Uuid) -> AwdEvent {
-    AwdEvent::new(
-        "event.paused",
-        event_id,
-        serde_json::json!({}),
-    )
+    AwdEvent::new("event.paused", event_id, serde_json::json!({}))
 }
 
 pub fn event_resumed(event_id: Uuid) -> AwdEvent {
-    AwdEvent::new(
-        "event.resumed",
-        event_id,
-        serde_json::json!({}),
-    )
+    AwdEvent::new("event.resumed", event_id, serde_json::json!({}))
 }
 
 /// Publish a network error event.

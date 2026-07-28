@@ -9,13 +9,7 @@ use crate::awd::{
         AwdEventStatusExt, AwdPhaseExt, GameboxStatusExt,
         flag::{generate_flag, hash_flag},
     },
-    repo::{
-        event_repo,
-        flag_repo,
-        gamebox_repo,
-        round_repo,
-        ban_repo,
-    },
+    repo::{ban_repo, event_repo, flag_repo, gamebox_repo, round_repo},
 };
 
 /// Context for issuing a flag: which GameBox, in which round, for which event.
@@ -76,12 +70,7 @@ pub async fn issue_flag(
     let instance = gamebox_repo::find_instance_by_ip(db, ctx.event_id, &ctx.source_ip)
         .await
         .map_err(|e| AwdError::Database(e.to_string()))?
-        .ok_or_else(|| {
-            AwdError::NotFound(format!(
-                "No GameBox found for IP: {}",
-                ctx.source_ip
-            ))
-        })?;
+        .ok_or_else(|| AwdError::NotFound(format!("No GameBox found for IP: {}", ctx.source_ip)))?;
 
     if !instance.status.is_healthy() {
         return Err(AwdError::Forbidden(format!(
@@ -109,14 +98,9 @@ pub async fn issue_flag(
     let flag_hash_str = hash_flag(&flag);
 
     // 6. Create or retrieve the flag issue record (idempotent)
-    let existing = flag_repo::find_issue_by_hash(
-        db,
-        ctx.event_id,
-        round.id,
-        &flag_hash_str,
-    )
-    .await
-    .map_err(|e| AwdError::Database(e.to_string()))?;
+    let existing = flag_repo::find_issue_by_hash(db, ctx.event_id, round.id, &flag_hash_str)
+        .await
+        .map_err(|e| AwdError::Database(e.to_string()))?;
 
     if let Some(issue) = existing {
         // Already issued — confirm the flag matches
@@ -135,15 +119,10 @@ pub async fn issue_flag(
         }
     }
 
-    let _issue = flag_repo::find_or_create_issue(
-        db,
-        ctx.event_id,
-        round.id,
-        instance.id,
-        &flag_hash_str,
-    )
-    .await
-    .map_err(|e| AwdError::Database(e.to_string()))?;
+    let _issue =
+        flag_repo::find_or_create_issue(db, ctx.event_id, round.id, instance.id, &flag_hash_str)
+            .await
+            .map_err(|e| AwdError::Database(e.to_string()))?;
 
     Ok(FlagIssueResult {
         flag,
@@ -160,9 +139,9 @@ pub async fn validate_submission(
     attacker_team_id: Uuid,
     attacker_user_id: Uuid,
 ) -> AwdResult<(
-    Uuid,  // flag_issue_id
-    Uuid,  // victim_team_id
-    Uuid,  // gamebox_instance_id
+    Uuid, // flag_issue_id
+    Uuid, // victim_team_id
+    Uuid, // gamebox_instance_id
 )> {
     // 1. Verify event is running and in attack phase
     let awd_event = event_repo::find_by_event_id(db, event_id)
@@ -175,7 +154,9 @@ pub async fn validate_submission(
     }
 
     if !awd_event.phase.allows_flag_submission() {
-        return Err(AwdError::Forbidden("Flag submission not allowed in current phase".into()));
+        return Err(AwdError::Forbidden(
+            "Flag submission not allowed in current phase".into(),
+        ));
     }
 
     // 2. Verify active round
@@ -201,7 +182,9 @@ pub async fn validate_submission(
 
     // 5. Reject self-attack
     if victim_team_id == attacker_team_id {
-        return Err(AwdError::Forbidden("Cannot submit your own team's flag".into()));
+        return Err(AwdError::Forbidden(
+            "Cannot submit your own team's flag".into(),
+        ));
     }
 
     // 6. Check attacker not banned

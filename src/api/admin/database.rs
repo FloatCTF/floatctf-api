@@ -32,9 +32,8 @@ async fn exec_sql(
     ss: Json<SqlStatement>,
 ) -> UniResult<SqlResult> {
     // Gate: require ENABLE_UNSAFE_SQL_ADMIN=1 environment variable
-    let enabled = std::env::var("ENABLE_UNSAFE_SQL_ADMIN")
-        .unwrap_or_else(|_| "0".to_string())
-        == "1";
+    let enabled =
+        std::env::var("ENABLE_UNSAFE_SQL_ADMIN").unwrap_or_else(|_| "0".to_string()) == "1";
 
     if !enabled {
         return Err(UniError::NotFound(
@@ -85,7 +84,11 @@ async fn exec_sql(
 
     if !is_read_only {
         // Write statements: require explicit confirmation via SQL prefix
-        if !sql.trim_start().to_uppercase().starts_with("/* ADMIN_CONFIRMED */") {
+        if !sql
+            .trim_start()
+            .to_uppercase()
+            .starts_with("/* ADMIN_CONFIRMED */")
+        {
             return Err(UniError::BadRequest(format!(
                 "Write statements must be prefixed with /* ADMIN_CONFIRMED */. \
                  Statement type '{}' is not read-only.",
@@ -95,7 +98,11 @@ async fn exec_sql(
     }
 
     // 5. Strip the confirmation prefix if present
-    let sql = if sql.trim_start().to_uppercase().starts_with("/* ADMIN_CONFIRMED */") {
+    let sql = if sql
+        .trim_start()
+        .to_uppercase()
+        .starts_with("/* ADMIN_CONFIRMED */")
+    {
         sql.trim_start()
             .trim_start_matches("/* ADMIN_CONFIRMED */")
             .trim_start()
@@ -126,8 +133,12 @@ async fn exec_sql(
                             "INFO",
                             "DATABASE",
                             "EXEC_SQL",
-                            format!("{} executed read query ({} rows)", user.username, data.len())
-                                .as_str(),
+                            format!(
+                                "{} executed read query ({} rows)",
+                                user.username,
+                                data.len()
+                            )
+                            .as_str(),
                             json!({"rows": data.len(), "elapsed_ms": elapsed, "sql_type": "query"}),
                             None,
                             user.id.into(),

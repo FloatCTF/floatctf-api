@@ -13,7 +13,7 @@ use crate::awd::{
     domain::Ipv4Cidr,
     system::command::{CommandRunner, firewall_cmd},
 };
-use sha2::{Sha256, Digest};
+use sha2::{Digest, Sha256};
 
 /// Short hash for chain naming (first 8 hex chars of SHA-256).
 pub fn short_hash(input: &str) -> String {
@@ -95,7 +95,9 @@ pub fn render_hardening_rules(
     // Allow JudgeServer → all GameBoxes (health checks)
     rules.push(format!(
         "-A {} -s {} -d {} -j ACCEPT",
-        chains.hardening, judgeserver_ip, gamebox_cidr.to_string()
+        chains.hardening,
+        judgeserver_ip,
+        gamebox_cidr.to_string()
     ));
 
     // Allow players → their own team's GameBox (SSH)
@@ -110,25 +112,33 @@ pub fn render_hardening_rules(
     // Block GameBox → other GameBoxes (no lateral movement)
     rules.push(format!(
         "-A {} -s {} -d {} -j DROP",
-        chains.hardening, gamebox_cidr.to_string(), gamebox_cidr.to_string()
+        chains.hardening,
+        gamebox_cidr.to_string(),
+        gamebox_cidr.to_string()
     ));
 
     // Block GameBox → WireGuard subnet
     rules.push(format!(
         "-A {} -s {} -d {} -j DROP",
-        chains.hardening, gamebox_cidr.to_string(), _wg_cidr.to_string()
+        chains.hardening,
+        gamebox_cidr.to_string(),
+        _wg_cidr.to_string()
     ));
 
     // Block GameBox → FlagServer
     rules.push(format!(
         "-A {} -s {} -d {} -j DROP",
-        chains.hardening, gamebox_cidr.to_string(), flagserver_ip
+        chains.hardening,
+        gamebox_cidr.to_string(),
+        flagserver_ip
     ));
 
     // Block GameBox → JudgeServer
     rules.push(format!(
         "-A {} -s {} -d {} -j DROP",
-        chains.hardening, gamebox_cidr.to_string(), judgeserver_ip
+        chains.hardening,
+        gamebox_cidr.to_string(),
+        judgeserver_ip
     ));
 
     // Block players → FlagServer/JudgeServer
@@ -144,29 +154,30 @@ pub fn render_hardening_rules(
     // Block public internet from GameBoxes
     rules.push(format!(
         "-A {} -s {} -d 0.0.0.0/8 -j DROP",
-        chains.hardening, gamebox_cidr.to_string()
+        chains.hardening,
+        gamebox_cidr.to_string()
     ));
     rules.push(format!(
         "-A {} -s {} -d 10.0.0.0/8 -j DROP",
-        chains.hardening, gamebox_cidr.to_string()
+        chains.hardening,
+        gamebox_cidr.to_string()
     ));
     rules.push(format!(
         "-A {} -s {} -d 172.16.0.0/12 -j DROP",
-        chains.hardening, gamebox_cidr.to_string()
+        chains.hardening,
+        gamebox_cidr.to_string()
     ));
     rules.push(format!(
         "-A {} -s {} -d 192.168.0.0/16 -j DROP",
-        chains.hardening, gamebox_cidr.to_string()
+        chains.hardening,
+        gamebox_cidr.to_string()
     ));
 
     // Return to master chain
     rules.push(format!("-A {} -j RETURN", chains.hardening));
 
     // Wrap in iptables-restore format
-    let output = format!(
-        "*filter\n{}\nCOMMIT\n",
-        rules.join("\n")
-    );
+    let output = format!("*filter\n{}\nCOMMIT\n", rules.join("\n"));
 
     RenderedRules {
         iptables_restore_input: output,
@@ -204,25 +215,32 @@ pub fn render_attack_rules(
     // Allow all GameBox ↔ GameBox
     rules.push(format!(
         "-A {} -s {} -d {} -j ACCEPT",
-        chains.allow, gamebox_cidr.to_string(), gamebox_cidr.to_string()
+        chains.allow,
+        gamebox_cidr.to_string(),
+        gamebox_cidr.to_string()
     ));
 
     // Allow GameBox → FlagServer
     rules.push(format!(
         "-A {} -s {} -d {} -j ACCEPT",
-        chains.allow, gamebox_cidr.to_string(), flagserver_ip
+        chains.allow,
+        gamebox_cidr.to_string(),
+        flagserver_ip
     ));
 
     // Block GameBox → JudgeServer
     rules.push(format!(
         "-A {} -s {} -d {} -j DROP",
-        chains.allow, gamebox_cidr.to_string(), judgeserver_ip
+        chains.allow,
+        gamebox_cidr.to_string(),
+        judgeserver_ip
     ));
 
     // Allow players → all GameBoxes (SSH)
     rules.push(format!(
         "-A {} -s 0.0.0.0/0 -d {} -j ACCEPT",
-        chains.allow, gamebox_cidr.to_string()
+        chains.allow,
+        gamebox_cidr.to_string()
     ));
 
     // Block players → FlagServer/JudgeServer
@@ -237,10 +255,7 @@ pub fn render_attack_rules(
 
     rules.push(format!("-A {} -j RETURN", chains.allow));
 
-    let output = format!(
-        "*filter\n{}\nCOMMIT\n",
-        rules.join("\n")
-    );
+    let output = format!("*filter\n{}\nCOMMIT\n", rules.join("\n"));
 
     RenderedRules {
         iptables_restore_input: output,
@@ -249,10 +264,7 @@ pub fn render_attack_rules(
 }
 
 /// Render pause phase rules — restrict to WireGuard + SSH only.
-pub fn render_pause_rules(
-    event_id: &str,
-    gamebox_cidr: &Ipv4Cidr,
-) -> RenderedRules {
+pub fn render_pause_rules(event_id: &str, gamebox_cidr: &Ipv4Cidr) -> RenderedRules {
     let chains = ChainNames::for_event(event_id);
     let mut rules = Vec::new();
 
@@ -267,19 +279,18 @@ pub fn render_pause_rules(
     // Block ALL new connections from/to GameBoxes
     rules.push(format!(
         "-A {} -s {} -j DROP",
-        chains.pause, gamebox_cidr.to_string()
+        chains.pause,
+        gamebox_cidr.to_string()
     ));
     rules.push(format!(
         "-A {} -d {} -j DROP",
-        chains.pause, gamebox_cidr.to_string()
+        chains.pause,
+        gamebox_cidr.to_string()
     ));
 
     rules.push(format!("-A {} -j RETURN", chains.pause));
 
-    let output = format!(
-        "*filter\n{}\nCOMMIT\n",
-        rules.join("\n")
-    );
+    let output = format!("*filter\n{}\nCOMMIT\n", rules.join("\n"));
 
     RenderedRules {
         iptables_restore_input: output,
@@ -288,32 +299,19 @@ pub fn render_pause_rules(
 }
 
 /// Render ban rules for a specific team.
-pub fn render_ban_rules(
-    event_id: &str,
-    team_id: &str,
-    team_subnet: &str,
-) -> RenderedRules {
+pub fn render_ban_rules(event_id: &str, team_id: &str, team_subnet: &str) -> RenderedRules {
     let ban_chain = ChainNames::ban_chain(event_id, team_id);
     let mut rules = Vec::new();
 
     rules.push(format!(":{} -", ban_chain));
 
     // Block all traffic from team's GameBox subnet
-    rules.push(format!(
-        "-A {} -s {}/24 -j DROP",
-        ban_chain, team_subnet
-    ));
-    rules.push(format!(
-        "-A {} -d {}/24 -j DROP",
-        ban_chain, team_subnet
-    ));
+    rules.push(format!("-A {} -s {}/24 -j DROP", ban_chain, team_subnet));
+    rules.push(format!("-A {} -d {}/24 -j DROP", ban_chain, team_subnet));
 
     rules.push(format!("-A {} -j RETURN", ban_chain));
 
-    let output = format!(
-        "*filter\n{}\nCOMMIT\n",
-        rules.join("\n")
-    );
+    let output = format!("*filter\n{}\nCOMMIT\n", rules.join("\n"));
 
     RenderedRules {
         iptables_restore_input: output,
@@ -322,10 +320,7 @@ pub fn render_ban_rules(
 }
 
 /// Apply rendered rules via iptables-restore with backup/rollback support.
-pub async fn apply_rules(
-    runner: &dyn CommandRunner,
-    rules: &RenderedRules,
-) -> AwdResult<()> {
+pub async fn apply_rules(runner: &dyn CommandRunner, rules: &RenderedRules) -> AwdResult<()> {
     // 1. Save current snapshot
     let snapshot = firewall_cmd::save_snapshot(runner, "FCTF-")
         .await
@@ -342,7 +337,10 @@ pub async fn apply_rules(
                 e, rb_err
             )));
         }
-        return Err(AwdError::Network(format!("Firewall apply failed, rolled back: {}", e)));
+        return Err(AwdError::Network(format!(
+            "Firewall apply failed, rolled back: {}",
+            e
+        )));
     }
 
     Ok(())

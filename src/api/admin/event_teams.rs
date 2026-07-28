@@ -50,7 +50,11 @@ pub async fn add_team(
             "INFO",
             "EVENT_TEAMS",
             "CREATE",
-            format!("{} 为比赛 {} 创建队伍: {}", user.username, event.title, event_team.name).as_str(),
+            format!(
+                "{} 为比赛 {} 创建队伍: {}",
+                user.username, event.title, event_team.name
+            )
+            .as_str(),
             json!({"event_id": event.id, "team_name": event_team.name}),
             None,
             user.id.into(),
@@ -320,7 +324,11 @@ pub async fn add_user_to_team(
             "INFO",
             "EVENT_TEAMS",
             "ADD_MEMBER",
-            format!("{} 将用户 {} 加入队伍 {}", user.username, user_model.username, event_team.name).as_str(),
+            format!(
+                "{} 将用户 {} 加入队伍 {}",
+                user.username, user_model.username, event_team.name
+            )
+            .as_str(),
             json!({"team_id": team_id, "user_id": user_id}),
             None,
             user.id.into(),

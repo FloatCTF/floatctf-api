@@ -11,14 +11,17 @@
 //!
 //! Failed resets: mark as reset_failed, leave container state for admin inspection.
 
-use sea_orm::{ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter};
-use tracing::{info, error};
+use sea_orm::{
+    ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait,
+    PaginatorTrait, QueryFilter,
+};
+use tracing::{error, info};
 use uuid::Uuid;
 
 use crate::awd::{
     AwdError, AwdResult,
     domain::{AwdEventStatusExt, GameboxStatusExt},
-    repo::{event_repo, gamebox_repo, ban_repo, score_repo},
+    repo::{ban_repo, event_repo, gamebox_repo, score_repo},
     service::score_service,
 };
 use crate::entity::{
@@ -36,10 +39,7 @@ pub struct ResetContext {
 }
 
 /// Execute the full GameBox reset workflow.
-pub async fn execute_reset(
-    db: &DatabaseConnection,
-    ctx: ResetContext,
-) -> AwdResult<()> {
+pub async fn execute_reset(db: &DatabaseConnection, ctx: ResetContext) -> AwdResult<()> {
     // 1. Verify event is active
     let awd_event = event_repo::find_by_event_id(db, ctx.event_id)
         .await
@@ -57,7 +57,9 @@ pub async fn execute_reset(
         .ok_or_else(|| AwdError::NotFound("GameBox instance not found".into()))?;
 
     if instance.team_id != ctx.team_id {
-        return Err(AwdError::Forbidden("This GameBox does not belong to your team".into()));
+        return Err(AwdError::Forbidden(
+            "This GameBox does not belong to your team".into(),
+        ));
     }
 
     // 3. Check team not banned
@@ -70,7 +72,8 @@ pub async fn execute_reset(
     }
 
     // 4. Check reset_protection_until — skip judge during protection
-    let in_protection = instance.reset_protection_until
+    let in_protection = instance
+        .reset_protection_until
         .map(|t| t.with_timezone(&chrono::Utc) > chrono::Utc::now())
         .unwrap_or(false);
 
@@ -118,14 +121,16 @@ pub async fn execute_reset(
         .map_err(|e| AwdError::Database(e.to_string()))?;
 
     // 8. Set reset protection window
-    let protection_until = chrono::Utc::now()
-        + chrono::Duration::seconds(awd_event.reset_protection_secs as i64);
+    let protection_until =
+        chrono::Utc::now() + chrono::Duration::seconds(awd_event.reset_protection_secs as i64);
     let mut active: awd_gamebox_instances::ActiveModel = awd_gamebox_instances::ActiveModel {
         id: Set(ctx.instance_id),
         reset_protection_until: Set(Some(protection_until.into())),
         ..Default::default()
     };
-    active.update(db).await
+    active
+        .update(db)
+        .await
         .map_err(|e| AwdError::Database(e.to_string()))?;
 
     // 9. TODO: Call DockerRuntime.reset_gamebox (stop + recreate)
@@ -139,7 +144,9 @@ pub async fn execute_reset(
         completed_at: Set(Some(chrono::Utc::now().into())),
         ..Default::default()
     };
-    reset_active.update(db).await
+    reset_active
+        .update(db)
+        .await
         .map_err(|e| AwdError::Database(e.to_string()))?;
 
     info!(

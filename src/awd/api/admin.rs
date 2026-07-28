@@ -2,8 +2,10 @@
 //!
 //! All endpoints require SuperAdmin authentication.
 
-use actix_web::{web, HttpResponse};
-use sea_orm::{ActiveModelTrait, ActiveValue::Set, ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
+use actix_web::{HttpResponse, web};
+use sea_orm::{
+    ActiveModelTrait, ActiveValue::Set, ColumnTrait, EntityTrait, QueryFilter, QueryOrder,
+};
 use uuid::Uuid;
 
 use crate::{
@@ -12,8 +14,8 @@ use crate::{
     awd::{
         AwdError,
         domain::AwdEventStatusExt,
-        repo::{event_repo, round_repo, gamebox_repo, score_repo, ban_repo},
-        service::{event_service, score_service, gamebox_service},
+        repo::{ban_repo, event_repo, gamebox_repo, round_repo, score_repo},
+        service::{event_service, gamebox_service, score_service},
     },
     entity::sea_orm_active_enums::{AwdEventStatus, AwdPhase},
     prelude::*,
@@ -21,7 +23,7 @@ use crate::{
 
 use super::dto::*;
 
-use actix_web::{get, post, put, delete};
+use actix_web::{delete, get, post, put};
 
 // ── Event Management ──
 
@@ -273,18 +275,12 @@ pub async fn get_event_scores(
         .await
         .map_err(|e| UniError::DatabaseError(e.to_string()))?;
 
-    let team_info: Vec<(uuid::Uuid, String)> = teams
-        .into_iter()
-        .map(|t| (t.id, t.name))
-        .collect();
+    let team_info: Vec<(uuid::Uuid, String)> = teams.into_iter().map(|t| (t.id, t.name)).collect();
 
-    let scores = crate::awd::service::score_service::get_scoreboard(
-        ctx.db.get_ref(),
-        event_id,
-        &team_info,
-    )
-    .await
-    .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
+    let scores =
+        crate::awd::service::score_service::get_scoreboard(ctx.db.get_ref(), event_id, &team_info)
+            .await
+            .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
 
     UniResponse::ok(scores.into()).into()
 }
@@ -299,13 +295,10 @@ pub async fn run_precheck(
     path: web::Path<Uuid>,
 ) -> UniResult<Uuid> {
     let event_id = path.into_inner();
-    let run_id = crate::awd::service::precheck_service::run_precheck(
-        ctx.db.get_ref(),
-        event_id,
-        "manual",
-    )
-    .await
-    .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
+    let run_id =
+        crate::awd::service::precheck_service::run_precheck(ctx.db.get_ref(), event_id, "manual")
+            .await
+            .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
     UniResponse::ok(run_id.into()).into()
 }
 
@@ -467,7 +460,9 @@ pub async fn rotate_tokens(
         token_type: Set("all".to_string()),
         ..Default::default()
     };
-    rotation.insert(ctx.db.get_ref()).await
+    rotation
+        .insert(ctx.db.get_ref())
+        .await
         .map_err(|e| UniError::DatabaseError(e.to_string()))?;
     UniResponse::ok_none().into()
 }
@@ -487,18 +482,23 @@ pub async fn update_network(
         .ok_or_else(|| UniError::NotFound("AWD event not found".into()))?;
 
     if !awd_event.status.is_configurable() {
-        return Err(UniError::CustomError("Cannot update network in current status".into()));
+        return Err(UniError::CustomError(
+            "Cannot update network in current status".into(),
+        ));
     }
 
     // Check if network is locked (deployed or later)
     if awd_event.docker_network_id.is_some() {
-        return Err(UniError::CustomError("Network is locked after first deployment".into()));
+        return Err(UniError::CustomError(
+            "Network is locked after first deployment".into(),
+        ));
     }
 
-    let mut active: crate::entity::awd_events::ActiveModel = crate::entity::awd_events::ActiveModel {
-        id: Set(event_id),
-        ..Default::default()
-    };
+    let mut active: crate::entity::awd_events::ActiveModel =
+        crate::entity::awd_events::ActiveModel {
+            id: Set(event_id),
+            ..Default::default()
+        };
 
     if let Some(cidr) = &body.gamebox_cidr {
         active.gamebox_cidr = Set(cidr.clone());
@@ -524,7 +524,9 @@ pub async fn update_network(
     active.verified_revision = Set(None);
     active.status = Set(crate::entity::sea_orm_active_enums::AwdEventStatus::Configuring);
 
-    active.update(ctx.db.get_ref()).await
+    active
+        .update(ctx.db.get_ref())
+        .await
         .map_err(|e| UniError::DatabaseError(e.to_string()))?;
 
     UniResponse::ok_none().into()

@@ -19,10 +19,7 @@ use crate::awd::{
 };
 
 /// Flush conntrack entries for a specific CIDR.
-pub async fn flush_for_cidr(
-    runner: &dyn CommandRunner,
-    cidr: &str,
-) -> AwdResult<()> {
+pub async fn flush_for_cidr(runner: &dyn CommandRunner, cidr: &str) -> AwdResult<()> {
     conntrack_cmd::flush_event(runner, cidr)
         .await
         .map_err(|e| AwdError::Network(format!("Conntrack flush failed for {}: {}", cidr, e)))?;

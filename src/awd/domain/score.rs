@@ -10,13 +10,29 @@ pub struct IdempotencyKey;
 
 impl IdempotencyKey {
     /// Attack score: one per attacker per instance per round.
-    pub fn attack(event_id: &str, round_id: &str, attacker_team: &str, instance_id: &str) -> String {
-        format!("attack:{}:{}:{}:{}", event_id, round_id, attacker_team, instance_id)
+    pub fn attack(
+        event_id: &str,
+        round_id: &str,
+        attacker_team: &str,
+        instance_id: &str,
+    ) -> String {
+        format!(
+            "attack:{}:{}:{}:{}",
+            event_id, round_id, attacker_team, instance_id
+        )
     }
 
     /// Victim loss: paired with attack.
-    pub fn victim_loss(event_id: &str, round_id: &str, attacker_team: &str, instance_id: &str) -> String {
-        format!("victim-loss:{}:{}:{}:{}", event_id, round_id, attacker_team, instance_id)
+    pub fn victim_loss(
+        event_id: &str,
+        round_id: &str,
+        attacker_team: &str,
+        instance_id: &str,
+    ) -> String {
+        format!(
+            "victim-loss:{}:{}:{}:{}",
+            event_id, round_id, attacker_team, instance_id
+        )
     }
 
     /// First blood bonus: once per template per event.
@@ -26,7 +42,10 @@ impl IdempotencyKey {
 
     /// Judge check result: once per task.
     pub fn judge(event_id: &str, round_id: &str, team_id: &str, instance_id: &str) -> String {
-        format!("judge:{}:{}:{}:{}", event_id, round_id, team_id, instance_id)
+        format!(
+            "judge:{}:{}:{}:{}",
+            event_id, round_id, team_id, instance_id
+        )
     }
 
     /// Reset penalty: once per reset record.

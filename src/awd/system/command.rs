@@ -79,13 +79,8 @@ pub mod wireguard_cmd {
         Ok(out.stdout.trim().to_string())
     }
 
-    pub async fn pubkey(
-        runner: &dyn CommandRunner,
-        private_key: &str,
-    ) -> anyhow::Result<String> {
-        let out = runner
-            .run("wg", &["pubkey".to_string()])
-            .await?;
+    pub async fn pubkey(runner: &dyn CommandRunner, private_key: &str) -> anyhow::Result<String> {
+        let out = runner.run("wg", &["pubkey".to_string()]).await?;
         // pubkey reads private key from stdin — handled by piping
         // For MVP, we generate via crypto module instead
         Ok(out.stdout.trim().to_string())
@@ -148,10 +143,7 @@ pub mod wireguard_cmd {
 pub mod firewall_cmd {
     use super::*;
 
-    pub async fn apply_rules(
-        runner: &dyn CommandRunner,
-        rules: &str,
-    ) -> anyhow::Result<()> {
+    pub async fn apply_rules(runner: &dyn CommandRunner, rules: &str) -> anyhow::Result<()> {
         // Write rules to temp file, then iptables-restore
         let tmp = tempfile::NamedTempFile::new()?;
         std::fs::write(tmp.path(), rules)?;
@@ -186,15 +178,8 @@ pub mod firewall_cmd {
 pub mod conntrack_cmd {
     use super::*;
 
-    pub async fn flush_event(
-        runner: &dyn CommandRunner,
-        cidr: &str,
-    ) -> anyhow::Result<()> {
-        let args = vec![
-            "-D".to_string(),
-            "-s".to_string(),
-            cidr.to_string(),
-        ];
+    pub async fn flush_event(runner: &dyn CommandRunner, cidr: &str) -> anyhow::Result<()> {
+        let args = vec!["-D".to_string(), "-s".to_string(), cidr.to_string()];
         runner.run("conntrack", &args).await?;
         Ok(())
     }

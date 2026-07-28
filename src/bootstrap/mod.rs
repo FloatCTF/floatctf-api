@@ -107,11 +107,15 @@ pub async fn run() -> std::io::Result<()> {
             crypto: Arc::new(crypto),
         }),
         Err(e) => {
-            error!("Failed to initialize AWD crypto: {}. AWD features will be unavailable.", e);
+            error!(
+                "Failed to initialize AWD crypto: {}. AWD features will be unavailable.",
+                e
+            );
             web::Data::new(AwdDependencies {
-                crypto: Arc::new(AwdCrypto::new(
-                    crate::awd::crypto::AwdSecret::new(vec![0u8; 32]),
-                )),
+                crypto: Arc::new(AwdCrypto::new(crate::awd::crypto::AwdSecret::new(vec![
+                    0u8;
+                    32
+                ]))),
             })
         }
     };
@@ -151,10 +155,7 @@ pub fn configure_all_routes(cfg: &mut web::ServiceConfig) {
     cfg.service(
         web::scope("/api")
             .configure(crate::api::service_config)
-            .service(
-                web::scope("/admin")
-                    .configure(crate::api::admin_config)
-            ),
+            .service(web::scope("/admin").configure(crate::api::admin_config)),
     );
 
     // ── AWD player routes ──
@@ -181,8 +182,7 @@ fn init_logging() {
 
     tracing_subscriber::fmt()
         .with_env_filter(
-            EnvFilter::from_default_env()
-                .add_directive("default=info".parse().unwrap()),
+            EnvFilter::from_default_env().add_directive("default=info".parse().unwrap()),
         )
         .with_writer(std::io::stdout.and(file_writer))
         .with_timer(tracing_subscriber::fmt::time::ChronoLocal::rfc_3339())

@@ -14,7 +14,10 @@ pub struct SuperAdminLoginRequest {
 
 /// POST /api/admin/session
 #[post("/admin/session")]
-pub async fn super_admin_login(ctx: ReqCtx, slr: Json<SuperAdminLoginRequest>) -> UniResult<String> {
+pub async fn super_admin_login(
+    ctx: ReqCtx,
+    slr: Json<SuperAdminLoginRequest>,
+) -> UniResult<String> {
     let slr = slr.into_inner();
 
     match SuperAdmin::find()

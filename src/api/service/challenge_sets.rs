@@ -76,4 +76,3 @@ pub async fn get_challenge_set(
 
     UniResponse::ok(challenges.into()).into()
 }
-

@@ -62,7 +62,11 @@ pub async fn add_user(
                 "INFO",
                 "EVENT_USERS",
                 "ADD",
-                format!("{} 为比赛 {} 添加 {} 名用户", user.username, event.title, added_count).as_str(),
+                format!(
+                    "{} 为比赛 {} 添加 {} 名用户",
+                    user.username, event.title, added_count
+                )
+                .as_str(),
                 json!({"event_id": event.id, "count": added_count}),
                 None,
                 user.id.into(),

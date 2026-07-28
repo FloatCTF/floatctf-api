@@ -1,8 +1,7 @@
 //! AWD event repository.
 
 use sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait,
-    QueryFilter,
+    ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter,
 };
 use uuid::Uuid;
 
@@ -32,10 +31,7 @@ pub async fn find_active_events(
     db: &DatabaseConnection,
 ) -> Result<Vec<awd_events::Model>, sea_orm::DbErr> {
     awd_events::Entity::find()
-        .filter(
-            awd_events::Column::Status
-                .is_in([AwdEventStatus::Running, AwdEventStatus::Paused]),
-        )
+        .filter(awd_events::Column::Status.is_in([AwdEventStatus::Running, AwdEventStatus::Paused]))
         .all(db)
         .await
 }
@@ -85,10 +81,7 @@ pub async fn mark_verified(
     Ok(())
 }
 
-pub async fn clear_verified(
-    db: &DatabaseConnection,
-    id: Uuid,
-) -> Result<(), sea_orm::DbErr> {
+pub async fn clear_verified(db: &DatabaseConnection, id: Uuid) -> Result<(), sea_orm::DbErr> {
     let mut active: awd_events::ActiveModel = awd_events::ActiveModel {
         id: Set(id),
         verified_at: Set(None),

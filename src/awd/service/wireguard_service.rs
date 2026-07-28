@@ -7,11 +7,7 @@
 //! - Client config uses split tunneling (GameBox CIDR + team WireGuard subnet)
 //! - Database is the authoritative source — platform recovers from DB on restart
 
-use crate::awd::{
-    AwdError, AwdResult,
-    domain::Ipv4Cidr,
-    repo::wireguard_repo,
-};
+use crate::awd::{AwdError, AwdResult, domain::Ipv4Cidr, repo::wireguard_repo};
 use sea_orm::DatabaseConnection;
 use uuid::Uuid;
 
@@ -41,16 +37,14 @@ PersistentKeepalive = 25
 
 /// Allocate the next available host address from a team's WireGuard subnet.
 /// Returns the /32 address string.
-pub fn allocate_peer_ip(
-    wireguard_subnet: &Ipv4Cidr,
-    next_host: u32,
-) -> AwdResult<(String, u32)> {
-    let ip = wireguard_subnet
-        .nth_host(next_host)
-        .ok_or_else(|| AwdError::Network(format!(
+pub fn allocate_peer_ip(wireguard_subnet: &Ipv4Cidr, next_host: u32) -> AwdResult<(String, u32)> {
+    let ip = wireguard_subnet.nth_host(next_host).ok_or_else(|| {
+        AwdError::Network(format!(
             "WireGuard subnet {} exhausted at host index {}",
-            wireguard_subnet.to_string(), next_host
-        )))?;
+            wireguard_subnet.to_string(),
+            next_host
+        ))
+    })?;
     Ok((format!("{}/32", ip), next_host + 1))
 }
 
@@ -65,10 +59,7 @@ pub async fn load_active_peers(
 }
 
 /// Revoke a peer (disables the WireGuard tunnel for that user).
-pub async fn revoke_peer(
-    db: &DatabaseConnection,
-    peer_id: Uuid,
-) -> AwdResult<()> {
+pub async fn revoke_peer(db: &DatabaseConnection, peer_id: Uuid) -> AwdResult<()> {
     wireguard_repo::revoke_peer(db, peer_id)
         .await
         .map_err(|e| AwdError::Database(e.to_string()))

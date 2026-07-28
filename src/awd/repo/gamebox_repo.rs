@@ -1,14 +1,13 @@
 //! GameBox template and instance repository.
 
 use sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait,
-    QueryFilter, QueryOrder,
+    ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter,
+    QueryOrder,
 };
 use uuid::Uuid;
 
 use crate::entity::{
-    awd_gamebox_instances, awd_gamebox_templates,
-    sea_orm_active_enums::GameboxStatus,
+    awd_gamebox_instances, awd_gamebox_templates, sea_orm_active_enums::GameboxStatus,
 };
 
 // ── Templates ──
@@ -64,9 +63,7 @@ pub async fn find_instance_by_id(
     db: &DatabaseConnection,
     id: Uuid,
 ) -> Result<Option<awd_gamebox_instances::Model>, sea_orm::DbErr> {
-    awd_gamebox_instances::Entity::find_by_id(id)
-        .one(db)
-        .await
+    awd_gamebox_instances::Entity::find_by_id(id).one(db).await
 }
 
 pub async fn update_instance_status(

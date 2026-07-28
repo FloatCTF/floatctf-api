@@ -6,15 +6,12 @@ use uuid::Uuid;
 use crate::awd::{
     AwdError, AwdResult,
     domain::{AwdEventStatusExt, AwdPhaseExt},
-    repo::{event_repo, round_repo, gamebox_repo, ban_repo, wireguard_repo},
+    repo::{ban_repo, event_repo, gamebox_repo, round_repo, wireguard_repo},
 };
 use crate::entity::sea_orm_active_enums::{AwdEventStatus, AwdPhase, RoundStatus};
 
 /// Start an AWD event: validate status, create first round, set attack phase.
-pub async fn start_event(
-    db: &DatabaseConnection,
-    event_id: Uuid,
-) -> AwdResult<()> {
+pub async fn start_event(db: &DatabaseConnection, event_id: Uuid) -> AwdResult<()> {
     let awd_event = event_repo::find_by_event_id(db, event_id)
         .await
         .map_err(|e| AwdError::Database(e.to_string()))?
@@ -62,10 +59,7 @@ pub async fn start_event(
 }
 
 /// Pause an event: save remaining round time, set network to pause phase.
-pub async fn pause_event(
-    db: &DatabaseConnection,
-    event_id: Uuid,
-) -> AwdResult<()> {
+pub async fn pause_event(db: &DatabaseConnection, event_id: Uuid) -> AwdResult<()> {
     let awd_event = event_repo::find_by_event_id(db, event_id)
         .await
         .map_err(|e| AwdError::Database(e.to_string()))?
@@ -104,10 +98,7 @@ pub async fn pause_event(
 }
 
 /// Resume an event: restore round time, restore network phase.
-pub async fn resume_event(
-    db: &DatabaseConnection,
-    event_id: Uuid,
-) -> AwdResult<()> {
+pub async fn resume_event(db: &DatabaseConnection, event_id: Uuid) -> AwdResult<()> {
     let awd_event = event_repo::find_by_event_id(db, event_id)
         .await
         .map_err(|e| AwdError::Database(e.to_string()))?
@@ -124,7 +115,9 @@ pub async fn resume_event(
         .await
         .map_err(|e| AwdError::Database(e.to_string()))?
     {
-        let remaining = round.remaining_secs.unwrap_or(awd_event.round_duration_secs);
+        let remaining = round
+            .remaining_secs
+            .unwrap_or(awd_event.round_duration_secs);
         let new_end = chrono::Utc::now() + chrono::Duration::seconds(remaining as i64);
 
         use sea_orm::ActiveValue;
@@ -156,10 +149,7 @@ pub async fn resume_event(
 }
 
 /// Finish an event: stop rounds, stop scoring, preserve data.
-pub async fn finish_event(
-    db: &DatabaseConnection,
-    event_id: Uuid,
-) -> AwdResult<()> {
+pub async fn finish_event(db: &DatabaseConnection, event_id: Uuid) -> AwdResult<()> {
     let awd_event = event_repo::find_by_event_id(db, event_id)
         .await
         .map_err(|e| AwdError::Database(e.to_string()))?

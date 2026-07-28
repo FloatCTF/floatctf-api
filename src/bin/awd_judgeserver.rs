@@ -17,7 +17,7 @@
 //! - `MAX_CONCURRENT` — max concurrent script executions (default 5)
 //! - `WORK_DIR` — directory for temporary script files (default "/tmp/judge")
 
-use actix_web::{web, App, HttpRequest, HttpResponse, HttpServer};
+use actix_web::{App, HttpRequest, HttpResponse, HttpServer, web};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::env;

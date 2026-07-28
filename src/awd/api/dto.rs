@@ -18,7 +18,9 @@ pub struct CreateAwdEventRequest {
     pub round_duration_secs: i32,
 }
 
-fn default_round_duration() -> i32 { 300 }
+fn default_round_duration() -> i32 {
+    300
+}
 
 #[derive(Debug, Deserialize)]
 pub struct DeployEventRequest {

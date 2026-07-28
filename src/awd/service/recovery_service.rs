@@ -21,15 +21,14 @@
 //! - Stop FlagServer, JudgeServer, submissions
 //! - Notify admin
 
-use sea_orm::{ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter};
-use tracing::{info, warn, error};
+use sea_orm::{
+    ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait,
+    PaginatorTrait, QueryFilter,
+};
+use tracing::{error, info, warn};
 use uuid::Uuid;
 
-use crate::awd::{
-    AwdError, AwdResult,
-    domain::AwdEventStatusExt,
-    repo::event_repo,
-};
+use crate::awd::{AwdError, AwdResult, domain::AwdEventStatusExt, repo::event_repo};
 use crate::entity::{
     awd_events, awd_gamebox_instances,
     sea_orm_active_enums::{AwdEventStatus, GameboxStatus},
@@ -73,10 +72,7 @@ pub async fn recover_all(db: &DatabaseConnection) -> AwdResult<u32> {
 }
 
 /// Recover a single AWD event's resources.
-async fn recover_event(
-    db: &DatabaseConnection,
-    event: &awd_events::Model,
-) -> AwdResult<u32> {
+async fn recover_event(db: &DatabaseConnection, event: &awd_events::Model) -> AwdResult<u32> {
     let mut recovered = 0u32;
 
     // ── Step 1: Reconcile GameBox instances ──

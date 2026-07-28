@@ -6,7 +6,7 @@ use uuid::Uuid;
 use crate::awd::{
     AwdError, AwdResult,
     domain::{AwdEventStatusExt, GameboxStatusExt},
-    repo::{event_repo, gamebox_repo, ban_repo},
+    repo::{ban_repo, event_repo, gamebox_repo},
 };
 use crate::entity::sea_orm_active_enums::{AwdEventStatus, GameboxStatus};
 
@@ -45,7 +45,9 @@ pub async fn reset_gamebox(
         .ok_or_else(|| AwdError::NotFound("GameBox instance not found".into()))?;
 
     if instance.team_id != team_id {
-        return Err(AwdError::Forbidden("This GameBox does not belong to your team".into()));
+        return Err(AwdError::Forbidden(
+            "This GameBox does not belong to your team".into(),
+        ));
     }
 
     // 4. Mark as resetting
@@ -54,8 +56,8 @@ pub async fn reset_gamebox(
         .map_err(|e| AwdError::Database(e.to_string()))?;
 
     // 5. Set reset protection
-    let protection_until = chrono::Utc::now()
-        + chrono::Duration::seconds(awd_event.reset_protection_secs as i64);
+    let protection_until =
+        chrono::Utc::now() + chrono::Duration::seconds(awd_event.reset_protection_secs as i64);
 
     let mut active: crate::entity::awd_gamebox_instances::ActiveModel =
         crate::entity::awd_gamebox_instances::ActiveModel {
@@ -87,10 +89,7 @@ pub async fn mark_gamebox_ready(
 }
 
 /// Mark a GameBox instance as failed after container creation failure.
-pub async fn mark_gamebox_failed(
-    db: &DatabaseConnection,
-    instance_id: Uuid,
-) -> AwdResult<()> {
+pub async fn mark_gamebox_failed(db: &DatabaseConnection, instance_id: Uuid) -> AwdResult<()> {
     gamebox_repo::update_instance_status(db, instance_id, GameboxStatus::StartFailed)
         .await
         .map_err(|e| AwdError::Database(e.to_string()))?;

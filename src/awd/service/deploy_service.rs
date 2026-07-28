@@ -3,18 +3,20 @@
 //!
 //! Each step is idempotent: repeating a deployment won't create duplicate resources.
 
-use sea_orm::{ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter};
+use sea_orm::{
+    ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter,
+};
 use tracing::info;
 use uuid::Uuid;
 
 use crate::awd::{
     AwdError, AwdResult,
-    domain::{Ipv4Cidr, AwdEventStatusExt},
+    domain::{AwdEventStatusExt, Ipv4Cidr},
     repo::{event_repo, gamebox_repo},
 };
 use crate::entity::{
-    awd_events, awd_gamebox_templates, awd_gamebox_instances,
-    awd_team_networks, event_teams, sea_orm_active_enums::{AwdEventStatus, GameboxStatus},
+    awd_events, awd_gamebox_instances, awd_gamebox_templates, awd_team_networks, event_teams,
+    sea_orm_active_enums::{AwdEventStatus, GameboxStatus},
 };
 
 /// Orchestrate the full deployment of an AWD event.
@@ -62,7 +64,9 @@ pub async fn deploy_event(
         };
         let net_name = format!("fctf-awd-{}", &event_id.to_string()[..8]);
         active.docker_network_name = Set(Some(net_name.clone()));
-        active.update(db).await
+        active
+            .update(db)
+            .await
             .map_err(|e| AwdError::Database(e.to_string()))?;
     }
 
@@ -98,7 +102,8 @@ pub async fn deploy_event(
 
         // Allocate team subnet (first team gets /24 starting at 10.0.1.0, etc.)
         let team_index = teams.iter().position(|t| t.id == team.id).unwrap_or(0) as u32;
-        let subnet_base = gamebox_cidr.nth_host(team_index * 256 + 1)
+        let subnet_base = gamebox_cidr
+            .nth_host(team_index * 256 + 1)
             .ok_or_else(|| AwdError::Network("Insufficient addresses for teams".into()))?;
 
         let team_net = Ipv4Cidr::parse(&format!("{}.0/24", subnet_base))
@@ -118,15 +123,15 @@ pub async fn deploy_event(
             next_wireguard_host: Set(2),
             ..Default::default()
         };
-        network_model.insert(db).await
+        network_model
+            .insert(db)
+            .await
             .map_err(|e| AwdError::Database(e.to_string()))?;
 
         // ── Step 5: Create GameBox instances for each template ──
         for template in &templates {
             let next_host = 2u32; // first usable host
-            let ip = team_net.nth_host(next_host)
-                .unwrap()
-                .to_string();
+            let ip = team_net.nth_host(next_host).unwrap().to_string();
             let container_name = format!(
                 "fctf-{}-t{}-team{}",
                 &event_id.to_string()[..8],
@@ -147,7 +152,9 @@ pub async fn deploy_event(
                 ..Default::default()
             };
 
-            instance.insert(db).await
+            instance
+                .insert(db)
+                .await
                 .map_err(|e| AwdError::Database(e.to_string()))?;
         }
     }

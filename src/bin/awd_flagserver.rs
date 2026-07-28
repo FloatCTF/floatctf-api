@@ -16,7 +16,7 @@
 //! - `REQUEST_TIMEOUT_SECS` — platform request timeout (default 10)
 //! - `RETRY_COUNT` — retry count on platform failure (default 3)
 
-use actix_web::{App, HttpServer, middleware, web, HttpRequest, HttpResponse};
+use actix_web::{App, HttpRequest, HttpResponse, HttpServer, middleware, web};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::env;
@@ -121,11 +121,7 @@ async fn get_flag(req: HttpRequest, state: web::Data<AppState>) -> HttpResponse 
                         }
                     }
                 } else {
-                    tracing::warn!(
-                        "Platform returned {} (attempt {})",
-                        status,
-                        attempt
-                    );
+                    tracing::warn!("Platform returned {} (attempt {})", status, attempt);
                 }
             }
             Err(e) => {
@@ -160,14 +156,11 @@ async fn main() -> std::io::Result<()> {
         )
         .init();
 
-    let platform_url = env::var("PLATFORM_INTERNAL_URL")
-        .unwrap_or_else(|_| "http://127.0.0.1:8080".to_string());
-    let event_id =
-        env::var("EVENT_ID").expect("EVENT_ID must be set");
-    let internal_token =
-        env::var("INTERNAL_TOKEN").expect("INTERNAL_TOKEN must be set");
-    let listen_addr =
-        env::var("LISTEN_ADDR").unwrap_or_else(|_| "0.0.0.0:8081".to_string());
+    let platform_url =
+        env::var("PLATFORM_INTERNAL_URL").unwrap_or_else(|_| "http://127.0.0.1:8080".to_string());
+    let event_id = env::var("EVENT_ID").expect("EVENT_ID must be set");
+    let internal_token = env::var("INTERNAL_TOKEN").expect("INTERNAL_TOKEN must be set");
+    let listen_addr = env::var("LISTEN_ADDR").unwrap_or_else(|_| "0.0.0.0:8081".to_string());
     let retry_count: u32 = env::var("RETRY_COUNT")
         .unwrap_or_else(|_| "3".to_string())
         .parse()

@@ -1,23 +1,19 @@
 //! Archive service — clean up resources after event retention period.
 
-use sea_orm::{ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter};
+use sea_orm::{
+    ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter,
+};
 use tracing::info;
 use uuid::Uuid;
 
-use crate::awd::{
-    AwdError, AwdResult,
-    repo::event_repo,
-};
+use crate::awd::{AwdError, AwdResult, repo::event_repo};
 use crate::entity::{
     awd_events, awd_gamebox_instances, awd_wireguard_peers,
     sea_orm_active_enums::{AwdEventStatus, WgPeerStatus},
 };
 
 /// Full archive: destroy all Docker resources, keep DB records.
-pub async fn archive_event(
-    db: &DatabaseConnection,
-    event_id: Uuid,
-) -> AwdResult<()> {
+pub async fn archive_event(db: &DatabaseConnection, event_id: Uuid) -> AwdResult<()> {
     let awd_event = event_repo::find_by_event_id(db, event_id)
         .await
         .map_err(|e| AwdError::Database(e.to_string()))?
@@ -76,15 +72,15 @@ pub async fn archive_event(
         .await
         .map_err(|e| AwdError::Database(e.to_string()))?;
 
-    info!("[Archive] Event {} archived (resources marked for cleanup)", event_id);
+    info!(
+        "[Archive] Event {} archived (resources marked for cleanup)",
+        event_id
+    );
     Ok(())
 }
 
 /// Quick archive: just mark as archived without cleaning Docker (manual cleanup).
-pub async fn quick_archive(
-    db: &DatabaseConnection,
-    event_id: Uuid,
-) -> AwdResult<()> {
+pub async fn quick_archive(db: &DatabaseConnection, event_id: Uuid) -> AwdResult<()> {
     event_repo::update_status(db, event_id, AwdEventStatus::Archived)
         .await
         .map_err(|e| AwdError::Database(e.to_string()))?;

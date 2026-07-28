@@ -1,8 +1,7 @@
 //! WireGuard peer repository.
 
 use sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait,
-    QueryFilter,
+    ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter,
 };
 use uuid::Uuid;
 
@@ -43,10 +42,7 @@ pub async fn find_peers_by_team(
         .await
 }
 
-pub async fn revoke_peer(
-    db: &DatabaseConnection,
-    id: Uuid,
-) -> Result<(), sea_orm::DbErr> {
+pub async fn revoke_peer(db: &DatabaseConnection, id: Uuid) -> Result<(), sea_orm::DbErr> {
     let mut active: awd_wireguard_peers::ActiveModel = awd_wireguard_peers::ActiveModel {
         id: Set(id),
         status: Set(WgPeerStatus::Revoked),

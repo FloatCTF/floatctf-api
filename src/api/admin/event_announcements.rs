@@ -48,7 +48,11 @@ pub async fn add_event_announcement(
             "INFO",
             "EVENT_ANNOUNCEMENTS",
             "CREATE",
-            format!("{} 为比赛 {} 添加公告: {}", user.username, event.title, event_announcement.title).as_str(),
+            format!(
+                "{} 为比赛 {} 添加公告: {}",
+                user.username, event.title, event_announcement.title
+            )
+            .as_str(),
             json!({"event_id": event.id, "title": event_announcement.title}),
             None,
             user.id.into(),
@@ -127,7 +131,11 @@ pub async fn remove_event_announcement(
             "INFO",
             "EVENT_ANNOUNCEMENTS",
             "DELETE",
-            format!("{} 删除 {} 条比赛公告", user.username, deleted_count.rows_affected).as_str(),
+            format!(
+                "{} 删除 {} 条比赛公告",
+                user.username, deleted_count.rows_affected
+            )
+            .as_str(),
             json!({"event_id": event_id, "deleted_count": deleted_count.rows_affected}),
             None,
             user.id.into(),

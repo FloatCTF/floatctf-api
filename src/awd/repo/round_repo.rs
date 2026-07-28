@@ -1,8 +1,8 @@
 //! Round repository.
 
 use sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait,
-    QueryFilter, QueryOrder, TransactionTrait,
+    ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter,
+    QueryOrder, TransactionTrait,
 };
 use uuid::Uuid;
 
@@ -14,10 +14,11 @@ pub async fn find_active_round(
 ) -> Result<Option<awd_rounds::Model>, sea_orm::DbErr> {
     awd_rounds::Entity::find()
         .filter(awd_rounds::Column::EventId.eq(event_id))
-        .filter(
-            awd_rounds::Column::Status
-                .is_in([RoundStatus::Active, RoundStatus::Grace, RoundStatus::Paused]),
-        )
+        .filter(awd_rounds::Column::Status.is_in([
+            RoundStatus::Active,
+            RoundStatus::Grace,
+            RoundStatus::Paused,
+        ]))
         .one(db)
         .await
 }

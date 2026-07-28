@@ -3,7 +3,7 @@
 //! All endpoints require AwdInternalAuth (Bearer token validated against
 //! encrypted tokens stored in awd_events).
 
-use actix_web::{web, HttpResponse};
+use actix_web::{HttpResponse, web};
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 use uuid::Uuid;
 
@@ -13,7 +13,7 @@ use crate::{
         AwdError,
         api::auth::{AwdInternalAuth, AwdInternalPrincipal},
         domain::JudgeTaskStatusExt,
-        repo::{event_repo, round_repo, judge_repo, score_repo},
+        repo::{event_repo, judge_repo, round_repo, score_repo},
         service::flag_service,
     },
     entity::sea_orm_active_enums::{JudgeTaskStatus, ScoreEventType},
@@ -59,7 +59,7 @@ pub async fn issue_flag(
         ctx.db.get_ref(),
         flag_service::FlagIssueContext {
             event_id,
-            round_id: Uuid::nil(), // will be resolved by service
+            round_id: Uuid::nil(),            // will be resolved by service
             gamebox_instance_id: Uuid::nil(), // will be resolved by service
             source_ip: body.source_ip.clone(),
         },

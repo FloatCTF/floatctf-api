@@ -9,10 +9,7 @@ use uuid::Uuid;
 
 use crate::awd::{
     AwdError, AwdResult,
-    domain::{
-        IdempotencyKey,
-        score::ScoreEventType,
-    },
+    domain::{IdempotencyKey, score::ScoreEventType},
     repo::{flag_repo, score_repo},
 };
 
@@ -140,15 +137,11 @@ pub async fn process_submission(
                 Some("flag stolen"),
             )
             .await
-            .map_err(|e| {
-                AwdError::Database(format!("Victim loss scoring failed: {}", e))
-            })?;
+            .map_err(|e| AwdError::Database(format!("Victim loss scoring failed: {}", e)))?;
 
             // 5. Try first-blood bonus (once per template per event)
-            let bonus_key = IdempotencyKey::first_bonus(
-                &event_id.to_string(),
-                &template_id.to_string(),
-            );
+            let bonus_key =
+                IdempotencyKey::first_bonus(&event_id.to_string(), &template_id.to_string());
 
             let bonus_result = score_repo::create_score_event(
                 tx,

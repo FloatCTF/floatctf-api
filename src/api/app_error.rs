@@ -6,8 +6,8 @@
 //! (AWD handlers).
 
 use actix_web::HttpResponse;
-use actix_web::http::StatusCode;
 use actix_web::ResponseError;
+use actix_web::http::StatusCode;
 use serde_json::json;
 use thiserror::Error;
 

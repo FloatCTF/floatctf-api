@@ -20,8 +20,8 @@
 //! - The `AwdSecret` type wraps sensitive values and redacts them.
 
 use chacha20poly1305::{
-    aead::{Aead, OsRng},
     AeadCore, KeyInit, XChaCha20Poly1305, XNonce,
+    aead::{Aead, OsRng},
 };
 use hkdf::Hkdf;
 use sha2::Sha256;
@@ -389,9 +389,11 @@ mod tests {
         let blob = crypto.encrypt(&token, &aad, 1).unwrap();
 
         // Verify should succeed
-        assert!(crypto
-            .is_valid_token(&token, &blob.ciphertext, &blob.nonce, event_id)
-            .unwrap());
+        assert!(
+            crypto
+                .is_valid_token(&token, &blob.ciphertext, &blob.nonce, event_id)
+                .unwrap()
+        );
     }
 
     #[test]
@@ -405,9 +407,11 @@ mod tests {
         let blob = crypto.encrypt(&token, &aad, 1).unwrap();
 
         // Wrong token should fail
-        assert!(!crypto
-            .is_valid_token(&wrong_token, &blob.ciphertext, &blob.nonce, event_id)
-            .unwrap());
+        assert!(
+            !crypto
+                .is_valid_token(&wrong_token, &blob.ciphertext, &blob.nonce, event_id)
+                .unwrap()
+        );
     }
 
     #[test]
@@ -421,8 +425,10 @@ mod tests {
         let blob = crypto.encrypt(&token, &aad, 1).unwrap();
 
         // Wrong event_id changes AAD → ciphertext differs → verification fails
-        assert!(!crypto
-            .is_valid_token(&token, &blob.ciphertext, &blob.nonce, wrong_event_id)
-            .unwrap());
+        assert!(
+            !crypto
+                .is_valid_token(&token, &blob.ciphertext, &blob.nonce, wrong_event_id)
+                .unwrap()
+        );
     }
 }

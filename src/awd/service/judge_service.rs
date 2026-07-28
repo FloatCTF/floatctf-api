@@ -10,9 +10,9 @@ use tracing::info;
 use uuid::Uuid;
 
 use crate::awd::{
+    AwdError, AwdResult,
     domain::JudgeTaskStatusExt,
     repo::{event_repo, gamebox_repo, judge_repo},
-    AwdError, AwdResult,
 };
 use crate::entity::{
     awd_gamebox_instances, awd_gamebox_templates, awd_judge_batches, awd_judge_tasks,

@@ -200,14 +200,17 @@ pub async fn get_challenge_set(
         .collect();
     let total_items = challenge_ids.len();
 
-    let (items, _total) = if let (Some(limit), Some(page)) =
-        (query_params.limit, query_params.page)
+    let (items, _total) = if let (Some(limit), Some(page)) = (query_params.limit, query_params.page)
     {
-        let stmt = challenges::Entity::find()
-            .filter(challenges::Column::Id.is_in(challenge_ids));
+        let stmt = challenges::Entity::find().filter(challenges::Column::Id.is_in(challenge_ids));
         let total_pages = (total_items + limit as usize - 1) / limit as usize;
-        let page_index = page.saturating_sub(1).min(total_pages.saturating_sub(1) as u64);
-        let items = stmt.paginate(ctx.db.get_ref(), limit).fetch_page(page_index).await?;
+        let page_index = page
+            .saturating_sub(1)
+            .min(total_pages.saturating_sub(1) as u64);
+        let items = stmt
+            .paginate(ctx.db.get_ref(), limit)
+            .fetch_page(page_index)
+            .await?;
         (items, total_items)
     } else {
         let items = challenges::Entity::find()

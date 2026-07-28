@@ -7,5 +7,5 @@
 //! passing — never shell string concatenation.
 
 pub mod command;
-pub mod firewall;
 pub mod conntrack;
+pub mod firewall;

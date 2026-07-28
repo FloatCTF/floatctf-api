@@ -96,7 +96,13 @@ pub async fn add_challenge(
             "INFO",
             "EVENT_CHALLENGES",
             "ADD",
-            format!("{} 为比赛 {} 添加 {} 道题目", user.username, event.title, event_challenges_list.len()).as_str(),
+            format!(
+                "{} 为比赛 {} 添加 {} 道题目",
+                user.username,
+                event.title,
+                event_challenges_list.len()
+            )
+            .as_str(),
             json!({"event_id": event.id, "count": event_challenges_list.len()}),
             None,
             user.id.into(),
@@ -314,7 +320,12 @@ pub async fn hidden_challenges(
             "INFO",
             "EVENT_CHALLENGES",
             "HIDE",
-            format!("{} 隐藏 {} 道题目", user.username, event_challenges_list.len()).as_str(),
+            format!(
+                "{} 隐藏 {} 道题目",
+                user.username,
+                event_challenges_list.len()
+            )
+            .as_str(),
             json!({"event_id": event.id, "count": event_challenges_list.len()}),
             None,
             user.id.into(),
@@ -392,7 +403,12 @@ pub async fn open_challenges(
             "INFO",
             "EVENT_CHALLENGES",
             "OPEN",
-            format!("{} 开放 {} 道题目", user.username, event_challenges_list.len()).as_str(),
+            format!(
+                "{} 开放 {} 道题目",
+                user.username,
+                event_challenges_list.len()
+            )
+            .as_str(),
             json!({"event_id": event.id, "count": event_challenges_list.len()}),
             None,
             user.id.into(),

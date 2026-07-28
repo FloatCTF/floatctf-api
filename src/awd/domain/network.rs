@@ -3,8 +3,8 @@
 //! Handles CIDR parsing, subnet allocation, and IP assignment
 //! without depending on the `ipnetwork` crate.
 
-use std::net::Ipv4Addr;
 use crate::awd::AwdError;
+use std::net::Ipv4Addr;
 
 /// Represents a parsed IPv4 CIDR block.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -187,7 +187,13 @@ mod tests {
 
     #[test]
     fn test_total_addresses() {
-        assert_eq!(Ipv4Cidr::parse("10.0.0.0/24").unwrap().total_addresses(), 256);
-        assert_eq!(Ipv4Cidr::parse("10.0.0.0/16").unwrap().total_addresses(), 65536);
+        assert_eq!(
+            Ipv4Cidr::parse("10.0.0.0/24").unwrap().total_addresses(),
+            256
+        );
+        assert_eq!(
+            Ipv4Cidr::parse("10.0.0.0/16").unwrap().total_addresses(),
+            65536
+        );
     }
 }

@@ -23,8 +23,7 @@ pub fn generate_flag(
     use hmac::{Hmac, Mac};
     type HmacSha256 = Hmac<Sha256>;
 
-    let mut mac = HmacSha256::new_from_slice(event_secret)
-        .expect("HMAC can take key of any size");
+    let mut mac = HmacSha256::new_from_slice(event_secret).expect("HMAC can take key of any size");
 
     let input = format!("{}||{}||{}", event_id, round_id, gamebox_instance_id);
     mac.update(input.as_bytes());

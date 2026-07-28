@@ -15,16 +15,22 @@
 //! Configuration changes while verified clear the verification.
 //! On event start, the revision must match.
 
-use sea_orm::{ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter};
+use sea_orm::{
+    ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait,
+    PaginatorTrait, QueryFilter,
+};
 use tracing::info;
 use uuid::Uuid;
 
 use crate::awd::{
     AwdError, AwdResult,
-    domain::{Ipv4Cidr, AwdEventStatusExt},
+    domain::{AwdEventStatusExt, Ipv4Cidr},
     repo::event_repo,
 };
-use crate::entity::{awd_events, awd_precheck_runs, sea_orm_active_enums::{AwdEventStatus, PrecheckStatus}};
+use crate::entity::{
+    awd_events, awd_precheck_runs,
+    sea_orm_active_enums::{AwdEventStatus, PrecheckStatus},
+};
 
 /// Run a manual precheck on an event.
 pub async fn run_precheck(
@@ -54,7 +60,9 @@ pub async fn run_precheck(
         ..Default::default()
     };
 
-    let run = run.insert(db).await
+    let run = run
+        .insert(db)
+        .await
         .map_err(|e| AwdError::Database(e.to_string()))?;
 
     let mut errors = Vec::new();
@@ -137,7 +145,9 @@ pub async fn run_precheck(
     }
     run_active.config_check = Set(error_details.clone());
 
-    run_active.update(db).await
+    run_active
+        .update(db)
+        .await
         .map_err(|e| AwdError::Database(e.to_string()))?;
 
     if is_passed {
@@ -162,8 +172,8 @@ pub async fn run_precheck(
 /// Validate basic config: CIDR format, IPs are within ranges, interface name valid.
 fn validate_config(event: &awd_events::Model) -> Result<(), String> {
     // Check gamebox CIDR
-    let gbox_cidr = Ipv4Cidr::parse(&event.gamebox_cidr)
-        .map_err(|e| format!("Invalid gamebox_cidr: {}", e))?;
+    let gbox_cidr =
+        Ipv4Cidr::parse(&event.gamebox_cidr).map_err(|e| format!("Invalid gamebox_cidr: {}", e))?;
 
     // Check wireguard CIDR
     let wg_cidr = Ipv4Cidr::parse(&event.wireguard_cidr)
@@ -191,7 +201,8 @@ fn validate_config(event: &awd_events::Model) -> Result<(), String> {
     }
 
     // Check flagserver IP is in gamebox CIDR
-    let fs_ip: std::net::Ipv4Addr = event.flagserver_ip
+    let fs_ip: std::net::Ipv4Addr = event
+        .flagserver_ip
         .parse()
         .map_err(|_| format!("Invalid flagserver_ip: {}", event.flagserver_ip))?;
     if !gbox_cidr.contains(fs_ip) {
@@ -202,7 +213,8 @@ fn validate_config(event: &awd_events::Model) -> Result<(), String> {
     }
 
     // Check judgeserver IP is in gamebox CIDR
-    let js_ip: std::net::Ipv4Addr = event.judgeserver_ip
+    let js_ip: std::net::Ipv4Addr = event
+        .judgeserver_ip
         .parse()
         .map_err(|_| format!("Invalid judgeserver_ip: {}", event.judgeserver_ip))?;
     if !gbox_cidr.contains(js_ip) {
@@ -222,7 +234,7 @@ fn validate_config(event: &awd_events::Model) -> Result<(), String> {
 
 /// Compute a configuration revision hash for verification tracking.
 fn compute_revision(event: &awd_events::Model) -> String {
-    use sha2::{Sha256, Digest};
+    use sha2::{Digest, Sha256};
     let mut hasher = Sha256::new();
     hasher.update(event.gamebox_cidr.as_bytes());
     hasher.update(event.wireguard_cidr.as_bytes());

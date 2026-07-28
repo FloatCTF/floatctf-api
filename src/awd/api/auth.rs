@@ -82,10 +82,7 @@ impl FromRequest for AwdInternalAuth {
     type Error = AuthError;
     type Future = Pin<Box<dyn Future<Output = Result<Self, Self::Error>>>>;
 
-    fn from_request(
-        req: &HttpRequest,
-        _payload: &mut actix_web::dev::Payload,
-    ) -> Self::Future {
+    fn from_request(req: &HttpRequest, _payload: &mut actix_web::dev::Payload) -> Self::Future {
         let db = req.app_data::<WebDb>().cloned();
         let path_event_id = req
             .match_info()
