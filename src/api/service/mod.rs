@@ -1,6 +1,7 @@
 mod announcements;
 pub mod download;
 mod uploads;
+mod weapons;
 pub use crate::modules::event::common::api::{
     __get_scoreboard, __get_trend, ScoreboardItem, TrendItem,
 };
@@ -11,8 +12,8 @@ pub fn config(cfg: &mut ServiceConfig) {
     cfg.configure(crate::modules::identity::configure_session_routes);
     // Player identity: /api/users/*
     cfg.configure(crate::modules::identity::configure_player_routes);
-    // GET /api/weapons
-    cfg.service(scope("/weapons").configure(crate::modules::weapon::configure_player_routes));
+    // GET /api/weapons (legacy until weapon module commit)
+    cfg.service(scope("/weapons").service(weapons::get_weapons));
 
     // GET /api/announcements
     cfg.service(scope("/announcements").service(announcements::get_announcements));
