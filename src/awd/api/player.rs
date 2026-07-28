@@ -1,6 +1,6 @@
 //! AWD player-facing API handlers.
 
-use actix_web::{web, HttpResponse};
+use actix_web::{HttpResponse, web};
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
 use uuid::Uuid;
 
@@ -9,8 +9,8 @@ use crate::{
     auth::UserJwtGuard,
     awd::{
         AwdError,
-        repo::{gamebox_repo, score_repo, event_repo, round_repo},
-        service::{flag_service, submission_service, score_service, gamebox_service},
+        repo::{event_repo, gamebox_repo, round_repo, score_repo},
+        service::{flag_service, gamebox_service, score_service, submission_service},
     },
     modules::events::repo,
     prelude::*,
@@ -36,9 +36,10 @@ pub async fn get_my_gameboxes(
         .map_err(|e| UniError::DatabaseError(e.to_string()))?
         .ok_or_else(|| UniError::NotFound("You are not in a team for this event".into()))?;
 
-    let instances = gamebox_repo::find_instances_by_team(ctx.db.get_ref(), event_id, membership.team_id)
-        .await
-        .map_err(|e| UniError::DatabaseError(e.to_string()))?;
+    let instances =
+        gamebox_repo::find_instances_by_team(ctx.db.get_ref(), event_id, membership.team_id)
+            .await
+            .map_err(|e| UniError::DatabaseError(e.to_string()))?;
 
     let response: Vec<GameBoxResponse> = instances
         .into_iter()
@@ -66,11 +67,8 @@ pub async fn reset_my_gamebox(
     let (event_id, instance_id) = path.into_inner();
     let user = user.into_inner();
 
-    // Find user's team
-    let membership = event_team_members::Entity::find()
-        .filter(event_team_members::Column::EventId.eq(event_id))
-        .filter(event_team_members::Column::UserId.eq(user.id))
-        .one(ctx.db.get_ref())
+    // Find user's team for this event (using centralized repository)
+    let membership = repo::find_user_team_membership(ctx.db.get_ref(), event_id, user.id)
         .await
         .map_err(|e| UniError::DatabaseError(e.to_string()))?
         .ok_or_else(|| UniError::NotFound("You are not in a team for this event".into()))?;
@@ -100,11 +98,8 @@ pub async fn submit_flag(
     let event_id = path.into_inner();
     let user = user.into_inner();
 
-    // Find user's team
-    let membership = event_team_members::Entity::find()
-        .filter(event_team_members::Column::EventId.eq(event_id))
-        .filter(event_team_members::Column::UserId.eq(user.id))
-        .one(ctx.db.get_ref())
+    // Find user's team for this event (using centralized repository)
+    let membership = repo::find_user_team_membership(ctx.db.get_ref(), event_id, user.id)
         .await
         .map_err(|e| UniError::DatabaseError(e.to_string()))?
         .ok_or_else(|| UniError::NotFound("You are not in a team for this event".into()))?;
@@ -112,16 +107,15 @@ pub async fn submit_flag(
     let attacker_team_id = membership.team_id;
 
     // Validate the submission
-    let (flag_issue_id, victim_team_id, gamebox_instance_id) =
-        flag_service::validate_submission(
-            ctx.db.get_ref(),
-            event_id,
-            &body.flag,
-            attacker_team_id,
-            user.id,
-        )
-        .await
-        .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
+    let (flag_issue_id, victim_team_id, gamebox_instance_id) = flag_service::validate_submission(
+        ctx.db.get_ref(),
+        event_id,
+        &body.flag,
+        attacker_team_id,
+        user.id,
+    )
+    .await
+    .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
 
     // Get active round
     let round = round_repo::find_active_round(ctx.db.get_ref(), event_id)
@@ -161,14 +155,16 @@ pub async fn submit_flag(
     .await
     .map_err(|e: AwdError| UniError::CustomError(e.to_string()))?;
 
-    UniResponse::ok(SubmissionResponse {
-        success: true,
-        attack_score: result.attack_score_delta,
-        victim_loss: result.victim_loss_delta,
-        first_bonus: result.first_bonus_delta,
-        was_first_blood: result.was_first_blood,
-    }
-    .into())
+    UniResponse::ok(
+        SubmissionResponse {
+            success: true,
+            attack_score: result.attack_score_delta,
+            victim_loss: result.victim_loss_delta,
+            first_bonus: result.first_bonus_delta,
+            was_first_blood: result.was_first_blood,
+        }
+        .into(),
+    )
     .into()
 }
 
@@ -188,10 +184,7 @@ pub async fn get_scores(
         .await
         .map_err(|e| UniError::DatabaseError(e.to_string()))?;
 
-    let team_info: Vec<(Uuid, String)> = teams
-        .into_iter()
-        .map(|t| (t.id, t.name))
-        .collect();
+    let team_info: Vec<(Uuid, String)> = teams.into_iter().map(|t| (t.id, t.name)).collect();
 
     let scores = score_service::get_scoreboard(ctx.db.get_ref(), event_id, &team_info)
         .await
@@ -218,9 +211,10 @@ pub async fn get_wireguard_config(
     let peer = awd_wireguard_peers::Entity::find()
         .filter(awd_wireguard_peers::Column::EventId.eq(event_id))
         .filter(awd_wireguard_peers::Column::UserId.eq(user.id))
-        .filter(awd_wireguard_peers::Column::Status.eq(
-            crate::entity::sea_orm_active_enums::WgPeerStatus::Active,
-        ))
+        .filter(
+            awd_wireguard_peers::Column::Status
+                .eq(crate::entity::sea_orm_active_enums::WgPeerStatus::Active),
+        )
         .one(ctx.db.get_ref())
         .await
         .map_err(|e| UniError::DatabaseError(e.to_string()))?
@@ -234,7 +228,8 @@ pub async fn get_wireguard_config(
         .map_err(|e| UniError::DatabaseError(e.to_string()))?
         .ok_or_else(|| UniError::NotFound("AWD event not found".into()))?;
 
-    let server_pubkey = awd_event.wg_server_public_key
+    let server_pubkey = awd_event
+        .wg_server_public_key
         .ok_or_else(|| UniError::InternalError("Server public key not configured".into()))?;
 
     // Decrypt peer private key (placeholder — real impl uses AwdCrypto)
@@ -266,7 +261,10 @@ pub async fn get_wireguard_config(
         &peer.assigned_ip,
         peer_privkey,
         &server_pubkey,
-        &format!("{}:{}", awd_event.wireguard_interface_name, awd_event.wireguard_listen_port),
+        &format!(
+            "{}:{}",
+            awd_event.wireguard_interface_name, awd_event.wireguard_listen_port
+        ),
         awd_event.wireguard_listen_port as u16,
         &gamebox_cidr,
         &team_net.wireguard_subnet,
