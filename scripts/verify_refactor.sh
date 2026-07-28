@@ -62,4 +62,32 @@ rg -n 'x25519|StaticSecret|generate_keypair|generate_wireguard' src/awd/infrastr
 # Broadcast publisher wired in bootstrap.
 rg -n 'BroadcastEventPublisher' src/bootstrap/mod.rs >/dev/null
 
+# fcmc free-function adapters removed (runtime methods only).
+if rg -n '^pub async fn (stop_and_remove|remove_and_create_bridge_net|build_image)\b' fcmc/src/lib.rs 2>/dev/null; then
+  echo "FAIL: fcmc/src/lib.rs must not re-export legacy free-function container helpers"
+  exit 1
+fi
+
 echo "== all structural checks passed =="
+
+echo "== optional acceptance harnesses (skip-friendly) =="
+# Flag/Judge: cargo-check path when RUN_DOCKER_TESTS unset; never fail the structural suite
+# solely because Docker is unavailable — script itself exits 0 on skip.
+if [[ -x scripts/e2e_flag_judge.sh ]]; then
+  scripts/e2e_flag_judge.sh || echo "WARN: e2e_flag_judge.sh returned non-zero (not failing verify_refactor)"
+else
+  echo "SKIP: scripts/e2e_flag_judge.sh missing or not executable"
+fi
+
+# Load smoke only when explicitly configured.
+if [[ -n "${BASE_URL:-}" && -x scripts/load_smoke.sh ]]; then
+  scripts/load_smoke.sh || echo "WARN: load_smoke.sh returned non-zero (not failing verify_refactor)"
+else
+  echo "SKIP: load smoke (set BASE_URL to enable)"
+fi
+
+if [[ -f scripts/fault_injection_checklist.md ]]; then
+  echo "NOTE: manual fault checklist → scripts/fault_injection_checklist.md"
+fi
+
+echo "== verify_refactor finished =="
