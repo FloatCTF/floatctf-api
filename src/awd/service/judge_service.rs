@@ -1,19 +1,43 @@
 //! Judge service — batch creation, dispatch to JudgeServer, and callback handling.
 
-use sea_orm::{ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter};
+use sea_orm::{
+    ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter,
+};
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+use std::time::Duration;
 use tracing::info;
 use uuid::Uuid;
 
 use crate::awd::{
+    repo::{event_repo, gamebox_repo, judge_repo},
     AwdError, AwdResult,
-    domain::{AwdEventStatusExt, JudgeTaskStatusExt},
-    repo::{event_repo, round_repo, judge_repo, gamebox_repo, ban_repo},
 };
 use crate::entity::{
-    awd_events, awd_gamebox_instances, awd_gamebox_templates, awd_judge_batches, awd_judge_tasks,
+    awd_gamebox_instances, awd_gamebox_templates, awd_judge_batches, awd_judge_tasks,
     awd_team_bans,
-    sea_orm_active_enums::{AwdEventStatus, GameboxStatus, JudgeTaskStatus, BanStatus},
+    sea_orm_active_enums::{BanStatus, GameboxStatus, JudgeTaskStatus},
 };
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+struct JudgeDispatchTask {
+    id: Uuid,
+    script_content: String,
+    script_args_json: Option<String>,
+    target_ip: String,
+    timeout_secs: u64,
+    callback_id: String,
+}
+
+#[derive(Debug, Serialize)]
+struct JudgeDispatchBatch {
+    tasks: Vec<JudgeDispatchTask>,
+}
+
+#[derive(Debug, Deserialize)]
+struct JudgeDispatchResponse {
+    accepted: bool,
+}
 
 /// Create a judge batch for a round: one task per (non-banned) team × template.
 pub async fn create_batch(
@@ -69,7 +93,8 @@ pub async fn create_batch(
 
     // Create individual tasks
     let timeout = awd_event.judge_default_timeout_secs as u64;
-    let deadline = chrono::Utc::now() + chrono::Duration::seconds(timeout as i64 + awd_event.judge_grace_period_secs as i64);
+    let deadline = chrono::Utc::now()
+        + chrono::Duration::seconds(timeout as i64 + awd_event.judge_grace_period_secs as i64);
 
     for team in &teams {
         // Skip banned teams
@@ -79,12 +104,16 @@ pub async fn create_batch(
 
         for template in &templates {
             // Find the instance for this team × template
-            let instance = instances.iter().find(|i| i.team_id == team.id && i.template_id == template.id);
+            let instance = instances
+                .iter()
+                .find(|i| i.team_id == team.id && i.template_id == template.id);
 
             let (instance_id, status) = match instance {
                 Some(inst) => {
                     // Skip if resetting or not healthy
-                    if inst.status == GameboxStatus::Resetting || inst.status == GameboxStatus::Pending {
+                    if inst.status == GameboxStatus::Resetting
+                        || inst.status == GameboxStatus::Pending
+                    {
                         (inst.id, JudgeTaskStatus::SkippedResetting)
                     } else {
                         (inst.id, JudgeTaskStatus::Pending)
@@ -111,7 +140,8 @@ pub async fn create_batch(
                 ..Default::default()
             };
 
-            task.insert(db).await
+            task.insert(db)
+                .await
                 .map_err(|e| AwdError::Database(e.to_string()))?;
         }
     }
@@ -126,22 +156,214 @@ pub async fn create_batch(
 
 /// Dispatch a batch to the JudgeServer via HTTP.
 pub async fn dispatch_batch(
-    _db: &DatabaseConnection,
-    _batch_id: Uuid,
-    _judgeserver_url: &str,
-    _internal_token: &str,
+    db: &DatabaseConnection,
+    batch_id: Uuid,
+    judgeserver_url: &str,
+    internal_token: &str,
 ) -> AwdResult<()> {
-    // TODO: Build task list from DB, POST to JudgeServer /batch
-    // For now, this is a placeholder
-    info!("[Judge] Batch {} dispatch placeholder", _batch_id);
+    if internal_token.trim().is_empty() {
+        return Err(AwdError::Validation(
+            "JudgeServer internal token is empty".into(),
+        ));
+    }
+
+    let batch = awd_judge_batches::Entity::find_by_id(batch_id)
+        .one(db)
+        .await
+        .map_err(|e| AwdError::Database(e.to_string()))?
+        .ok_or_else(|| AwdError::NotFound("Judge batch not found".into()))?;
+
+    let awd_event = event_repo::find_by_event_id(db, batch.event_id)
+        .await
+        .map_err(|e| AwdError::Database(e.to_string()))?
+        .ok_or_else(|| AwdError::NotFound("AWD event not found".into()))?;
+
+    let tasks = awd_judge_tasks::Entity::find()
+        .filter(awd_judge_tasks::Column::BatchId.eq(batch_id))
+        .filter(awd_judge_tasks::Column::Status.eq(JudgeTaskStatus::Pending))
+        .all(db)
+        .await
+        .map_err(|e| AwdError::Database(e.to_string()))?;
+
+    if tasks.is_empty() {
+        set_batch_status(db, batch_id, "completed").await?;
+        info!("[Judge] Batch {} has no pending tasks", batch_id);
+        return Ok(());
+    }
+
+    let template_ids: HashSet<Uuid> = tasks.iter().map(|task| task.template_id).collect();
+    let instance_ids: HashSet<Uuid> = tasks.iter().map(|task| task.gamebox_instance_id).collect();
+
+    let templates = awd_gamebox_templates::Entity::find()
+        .filter(awd_gamebox_templates::Column::Id.is_in(template_ids))
+        .all(db)
+        .await
+        .map_err(|e| AwdError::Database(e.to_string()))?
+        .into_iter()
+        .map(|template| (template.id, template))
+        .collect::<HashMap<_, _>>();
+
+    let instances = awd_gamebox_instances::Entity::find()
+        .filter(awd_gamebox_instances::Column::Id.is_in(instance_ids))
+        .all(db)
+        .await
+        .map_err(|e| AwdError::Database(e.to_string()))?
+        .into_iter()
+        .map(|instance| (instance.id, instance))
+        .collect::<HashMap<_, _>>();
+
+    let mut dispatch_tasks = Vec::with_capacity(tasks.len());
+    for task in &tasks {
+        let template = templates.get(&task.template_id).ok_or_else(|| {
+            AwdError::NotFound(format!("Judge template {} not found", task.template_id))
+        })?;
+        let instance = instances.get(&task.gamebox_instance_id).ok_or_else(|| {
+            AwdError::NotFound(format!(
+                "GameBox instance {} not found",
+                task.gamebox_instance_id
+            ))
+        })?;
+
+        let script_content = template
+            .judge_script_content
+            .as_deref()
+            .filter(|content| !content.trim().is_empty())
+            .ok_or_else(|| {
+                AwdError::Validation(format!(
+                    "Template {} has no judge script content",
+                    template.id
+                ))
+            })?;
+        let script_args_json = serialize_script_args(template.judge_args_json.as_ref())?;
+        let timeout_secs = template
+            .judge_timeout_secs
+            .unwrap_or(awd_event.judge_default_timeout_secs);
+        if timeout_secs <= 0 {
+            return Err(AwdError::Validation(format!(
+                "Template {} has an invalid judge timeout",
+                template.id
+            )));
+        }
+
+        dispatch_tasks.push(JudgeDispatchTask {
+            id: task.id,
+            script_content: script_content.to_string(),
+            script_args_json,
+            target_ip: instance.gamebox_ip.clone(),
+            timeout_secs: timeout_secs as u64,
+            callback_id: task.callback_idempotency_key.clone().unwrap_or_else(|| {
+                format!(
+                    "judge:{}:{}:{}:{}",
+                    task.event_id, task.round_id, task.team_id, task.gamebox_instance_id
+                )
+            }),
+        });
+    }
+
+    let endpoint = judge_batch_endpoint(judgeserver_url)?;
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|e| AwdError::Network(format!("Failed to build JudgeServer client: {e}")))?;
+    let response = client
+        .post(&endpoint)
+        .bearer_auth(internal_token)
+        .json(&JudgeDispatchBatch {
+            tasks: dispatch_tasks,
+        })
+        .send()
+        .await
+        .map_err(|e| AwdError::Network(format!("JudgeServer dispatch failed: {e}")))?;
+
+    let status = response.status();
+    if !status.is_success() {
+        let body = response.text().await.unwrap_or_default();
+        return Err(AwdError::Network(format!(
+            "JudgeServer rejected batch with HTTP {}: {}",
+            status,
+            limit_error_body(&body)
+        )));
+    }
+
+    let accepted = response
+        .json::<JudgeDispatchResponse>()
+        .await
+        .map_err(|e| AwdError::Network(format!("Invalid JudgeServer response: {e}")))?;
+    if !accepted.accepted {
+        return Err(AwdError::Network(
+            "JudgeServer did not accept the batch".into(),
+        ));
+    }
+
+    let task_ids = tasks.iter().map(|task| task.id).collect::<Vec<_>>();
+    awd_judge_tasks::Entity::update_many()
+        .col_expr(
+            awd_judge_tasks::Column::Status,
+            sea_orm::sea_query::Expr::value(JudgeTaskStatus::Running),
+        )
+        .col_expr(
+            awd_judge_tasks::Column::StartedAt,
+            sea_orm::sea_query::Expr::value(chrono::Utc::now().fixed_offset()),
+        )
+        .filter(awd_judge_tasks::Column::Id.is_in(task_ids))
+        .filter(awd_judge_tasks::Column::Status.eq(JudgeTaskStatus::Pending))
+        .exec(db)
+        .await
+        .map_err(|e| AwdError::Database(e.to_string()))?;
+    set_batch_status(db, batch_id, "running").await?;
+
+    info!("[Judge] Batch {} dispatched successfully", batch_id);
+    Ok(())
+}
+
+fn serialize_script_args(value: Option<&serde_json::Value>) -> AwdResult<Option<String>> {
+    value
+        .map(|value| {
+            serde_json::from_value::<Vec<String>>(value.clone()).map_err(|e| {
+                AwdError::Validation(format!("Judge script args must be a string array: {e}"))
+            })?;
+            serde_json::to_string(value)
+                .map_err(|e| AwdError::Internal(format!("Failed to serialize judge args: {e}")))
+        })
+        .transpose()
+}
+
+fn judge_batch_endpoint(base_url: &str) -> AwdResult<String> {
+    let base_url = base_url.trim().trim_end_matches('/');
+    if base_url.is_empty() {
+        return Err(AwdError::Validation("JudgeServer URL is empty".into()));
+    }
+    if base_url.ends_with("/batch") {
+        Ok(base_url.to_string())
+    } else {
+        Ok(format!("{base_url}/batch"))
+    }
+}
+
+fn limit_error_body(body: &str) -> &str {
+    let boundary = body
+        .char_indices()
+        .map(|(index, _)| index)
+        .find(|index| *index >= 512)
+        .unwrap_or(body.len());
+    &body[..boundary]
+}
+
+async fn set_batch_status(db: &DatabaseConnection, batch_id: Uuid, status: &str) -> AwdResult<()> {
+    let active = awd_judge_batches::ActiveModel {
+        id: Set(batch_id),
+        status: Set(status.to_string()),
+        ..Default::default()
+    };
+    active
+        .update(db)
+        .await
+        .map_err(|e| AwdError::Database(e.to_string()))?;
     Ok(())
 }
 
 /// Count pending tasks for a batch.
-pub async fn pending_task_count(
-    db: &DatabaseConnection,
-    batch_id: Uuid,
-) -> AwdResult<i64> {
+pub async fn pending_task_count(db: &DatabaseConnection, batch_id: Uuid) -> AwdResult<i64> {
     let tasks = awd_judge_tasks::Entity::find()
         .filter(awd_judge_tasks::Column::BatchId.eq(batch_id))
         .filter(
@@ -153,4 +375,42 @@ pub async fn pending_task_count(
         .map_err(|e| AwdError::Database(e.to_string()))?;
 
     Ok(tasks.len() as i64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn judge_batch_endpoint_accepts_base_or_batch_url() {
+        assert_eq!(
+            judge_batch_endpoint("http://judge:8082").unwrap(),
+            "http://judge:8082/batch"
+        );
+        assert_eq!(
+            judge_batch_endpoint("http://judge:8082/batch/").unwrap(),
+            "http://judge:8082/batch"
+        );
+        assert!(judge_batch_endpoint("  ").is_err());
+    }
+
+    #[test]
+    fn script_args_must_be_a_string_array() {
+        let args = serde_json::json!(["--host", "{target_ip}"]);
+        assert_eq!(
+            serialize_script_args(Some(&args)).unwrap(),
+            Some("[\"--host\",\"{target_ip}\"]".to_string())
+        );
+
+        let invalid = serde_json::json!({"host": "{target_ip}"});
+        assert!(serialize_script_args(Some(&invalid)).is_err());
+    }
+
+    #[test]
+    fn error_body_limit_preserves_utf8_boundaries() {
+        let body = "测".repeat(300);
+        let limited = limit_error_body(&body);
+        assert!(limited.len() <= 514);
+        assert!(body.starts_with(limited));
+    }
 }
