@@ -26,22 +26,17 @@ use crate::modules::event::jeopardy::{
 #[derive(Clone)]
 pub struct InstanceService {
     db: DatabaseConnection,
-    docker: Docker,
     runtime: Arc<dyn InstanceRuntime>,
 }
 
 impl InstanceService {
-    pub fn new(db: DatabaseConnection, docker: Docker, runtime: Arc<dyn InstanceRuntime>) -> Self {
-        Self {
-            db,
-            docker,
-            runtime,
-        }
+    pub fn new(db: DatabaseConnection, runtime: Arc<dyn InstanceRuntime>) -> Self {
+        Self { db, runtime }
     }
 
     pub fn with_docker(db: DatabaseConnection, docker: Docker) -> Self {
-        let runtime = Arc::new(DockerInstanceRuntime::new(docker.clone()));
-        Self::new(db, docker, runtime)
+        let runtime = Arc::new(DockerInstanceRuntime::new(docker));
+        Self::new(db, runtime)
     }
 
     /// Launch a challenge instance for `user_id` (Jeopardy path).
@@ -73,25 +68,18 @@ impl InstanceService {
         let http_prefix = get_setting(&self.db, "HTTP_PREFIX").await?;
 
         let content = match &cm.docker {
-            Some(d) => match d.is_nc {
-                Some(true) => {
-                    let port = cm
-                        .create_and_start(&self.docker, &identifier, &flag)
-                        .await
-                        .map_err(|e| anyhow!("{}", e))?;
-                    format!("nc {} {}", node_ip, port)
+            Some(d) => {
+                let port = self.runtime.launch(&cm, &identifier, &flag).await?;
+                match d.is_nc {
+                    Some(true) => format!("nc {} {}", node_ip, port),
+                    _ => {
+                        let url = format!("{}{}:{}", http_prefix, node_ip, port);
+                        format!(
+                            "<a href=\"{url}\" target=\"_blank\" rel=\"noopener noreferrer\" download >{url}</a>",
+                        )
+                    }
                 }
-                _ => {
-                    let port = cm
-                        .create_and_start(&self.docker, &identifier, &flag)
-                        .await
-                        .map_err(|e| anyhow!("{}", e))?;
-                    let url = format!("{}{}:{}", http_prefix, node_ip, port);
-                    format!(
-                        "<a href=\"{url}\" target=\"_blank\" rel=\"noopener noreferrer\" download >{url}</a>",
-                    )
-                }
-            },
+            }
             None => "".into(),
         };
 

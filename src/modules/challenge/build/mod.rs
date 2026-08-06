@@ -2,13 +2,13 @@
 
 use crate::api::dto::map_dto_vec;
 
-use crate::modules::challenge::catalog::ChallengesDto;
 use crate::api::prelude::*;
 use crate::entity::{challenges, prelude::Challenges};
+use crate::modules::challenge::catalog::ChallengesDto;
 use crate::modules::challenge::metadata::generate_safe_name;
 use actix_multipart::form::{MultipartForm, tempfile::TempFile, text::Text};
 use base64::Engine;
-use fcmc::ChallengeMeta;
+use fcmc::{ChallengeMeta, DockerContainerRuntime};
 
 use sea_orm::{
     ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, Set, sea_query::OnConflict,
@@ -57,9 +57,7 @@ pub async fn web_import_challenge(
     if let Some(challenge_list_zip) = form.challenge_list_zip {
         let toml_strs = import_challenge_list_zip(&ctx.db, challenge_list_zip.file)
             .await
-            .map_err(|e| {
-                AppError::BadRequest(format!("import challenge list zip error: {}", e))
-            })?;
+            .map_err(|e| AppError::BadRequest(format!("import challenge list zip error: {}", e)))?;
 
         will_insert_toml_strs.extend(toml_strs);
     }
@@ -301,7 +299,13 @@ pub async fn build_challenge(
             .join(&challenge.safe_name)
             .join("src");
 
-        let build_result = cm.build_image(&ctx.docker, &context_path).await;
+        let image_tag = &cm
+            .docker
+            .as_ref()
+            .expect("docker metadata checked")
+            .image_tag;
+        let runtime = DockerContainerRuntime::new(ctx.docker.get_ref().clone());
+        let build_result = runtime.build_image(image_tag, &context_path).await;
         let is_ok = build_result.is_ok();
         let message = build_result.map_or_else(|e| e.to_string(), |_| "ok".to_string());
 
