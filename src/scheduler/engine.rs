@@ -148,6 +148,15 @@ impl TaskScheduler {
             }
         }
 
+        if is_expired(task.expires_at.as_ref(), Utc::now()) {
+            warn!(
+                "[Scheduler] 任务 '{}' 已超过 expires_at，跳过执行",
+                task_key
+            );
+            self.mark_done(task, Ok(())).await;
+            return;
+        }
+
         // --- 执行阶段 with timeout and panic isolation ---
         info!("[Execute] 时间已到，精准触发: {}", task_key);
 
@@ -427,6 +436,15 @@ impl TaskScheduler {
     }
 }
 
+fn is_expired(
+    expires_at: Option<&chrono::DateTime<chrono::FixedOffset>>,
+    now: chrono::DateTime<Utc>,
+) -> bool {
+    expires_at
+        .map(|deadline| deadline.with_timezone(&Utc) < now)
+        .unwrap_or(false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -460,5 +478,16 @@ mod tests {
                 .contains("duplicate scheduled task handler")
         );
         assert_eq!(registry.handlers.len(), 1);
+    }
+
+    #[test]
+    fn expired_tasks_are_skipped() {
+        let now = Utc::now();
+        let past = (now - chrono::Duration::seconds(1)).fixed_offset();
+        let future = (now + chrono::Duration::seconds(1)).fixed_offset();
+
+        assert!(is_expired(Some(&past), now));
+        assert!(!is_expired(Some(&future), now));
+        assert!(!is_expired(None, now));
     }
 }

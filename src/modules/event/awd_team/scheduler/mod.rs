@@ -12,7 +12,10 @@ use crate::entity::scheduled_tasks;
 use crate::infrastructure::{WebDb, WebDocker};
 use crate::scheduler::{TaskHandler, TaskKey};
 use async_trait::async_trait;
-use sea_orm::{ColumnTrait, EntityTrait};
+use chrono::{DateTime, Duration, FixedOffset, Utc};
+use sea_orm::{
+    ActiveModelTrait, ActiveValue::Set, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter,
+};
 use serde::Deserialize;
 use tracing::{info, warn};
 use uuid::Uuid;
@@ -32,6 +35,63 @@ use std::sync::Arc;
 #[derive(Debug, Deserialize)]
 struct RoundTaskPayload {
     event_id: Uuid,
+}
+
+/// Return the T-1h execution time when an event is far enough in the future.
+/// Events starting in less than one hour require an explicit manual precheck.
+pub fn automatic_precheck_at(
+    start_time: DateTime<FixedOffset>,
+    now: DateTime<Utc>,
+) -> Option<DateTime<FixedOffset>> {
+    let execute_at = start_time.with_timezone(&Utc) - Duration::hours(1);
+    (execute_at >= now).then(|| execute_at.fixed_offset())
+}
+
+/// Create the one-shot automatic precheck task once per AWD Event.
+/// Returns `None` for near-term Events and when the task already exists.
+pub async fn schedule_auto_precheck<C: ConnectionTrait + Send>(
+    db: &C,
+    event_id: Uuid,
+    start_time: DateTime<FixedOffset>,
+    now: DateTime<Utc>,
+) -> Result<Option<scheduled_tasks::Model>, sea_orm::DbErr> {
+    let Some(execute_at) = automatic_precheck_at(start_time, now) else {
+        return Ok(None);
+    };
+
+    let task_key = TaskKey::AwdAutoPrecheck.to_string();
+    let exists = scheduled_tasks::Entity::find()
+        .filter(scheduled_tasks::Column::GroupId.eq(event_id))
+        .filter(scheduled_tasks::Column::TaskKey.eq(&task_key))
+        .one(db)
+        .await?;
+    if exists.is_some() {
+        return Ok(None);
+    }
+
+    let task = scheduled_tasks::ActiveModel {
+        id: Set(Uuid::new_v4()),
+        group_id: Set(Some(event_id)),
+        task_name: Set(format!("AWD Event {event_id} automatic precheck")),
+        description: Set(Some(
+            "Automatic precheck one hour before Event start".into(),
+        )),
+        task_key: Set(task_key),
+        trigger_type: Set("once".into()),
+        status: Set("pending".into()),
+        execute_at: Set(Some(execute_at)),
+        expires_at: Set(Some(start_time)),
+        payload: Set(Some(serde_json::json!({ "event_id": event_id }))),
+        enabled: Set(true),
+        protected: Set(true),
+        created_at: Set(now.into()),
+        updated_at: Set(now.into()),
+        ..Default::default()
+    }
+    .insert(db)
+    .await?;
+
+    Ok(Some(task))
 }
 
 fn event_id_from_task(task: &scheduled_tasks::Model) -> anyhow::Result<Uuid> {
@@ -358,5 +418,40 @@ impl TaskHandler for AwdArchiveCleanupHandler {
             event_count
         );
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    #[test]
+    fn automatic_precheck_is_one_hour_before_start() {
+        let now = Utc.with_ymd_and_hms(2026, 7, 27, 10, 0, 0).unwrap();
+        let start = FixedOffset::east_opt(8 * 3600)
+            .unwrap()
+            .with_ymd_and_hms(2026, 7, 27, 20, 30, 0)
+            .unwrap();
+
+        let scheduled = automatic_precheck_at(start, now).unwrap();
+
+        assert_eq!(scheduled, start - Duration::hours(1));
+    }
+
+    #[test]
+    fn near_term_event_requires_manual_precheck() {
+        let now = Utc.with_ymd_and_hms(2026, 7, 27, 10, 0, 0).unwrap();
+        let start = now.fixed_offset() + Duration::minutes(59);
+
+        assert_eq!(automatic_precheck_at(start, now), None);
+    }
+
+    #[test]
+    fn exactly_one_hour_out_can_schedule_immediately() {
+        let now = Utc.with_ymd_and_hms(2026, 7, 27, 10, 0, 0).unwrap();
+        let start = now.fixed_offset() + Duration::hours(1);
+
+        assert_eq!(automatic_precheck_at(start, now), Some(now.fixed_offset()));
     }
 }

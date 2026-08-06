@@ -5,6 +5,7 @@
 use actix_web::{HttpResponse, web};
 use sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ColumnTrait, EntityTrait, QueryFilter, QueryOrder,
+    TransactionTrait,
 };
 use uuid::Uuid;
 
@@ -13,6 +14,7 @@ use crate::{
     modules::event::awd_team::{
         domain::AwdEventStatusExt,
         repo::{ban_repo, event_repo, round_repo},
+        scheduler::schedule_auto_precheck,
         service::{event_service, score_service},
     },
 };
@@ -33,11 +35,20 @@ pub async fn create_awd_event(
     use crate::modules::event::awd_team::crypto::AwdCrypto;
 
     let b = body.into_inner();
-    let event_id = Uuid::new_v4();
+    let event = crate::entity::events::Entity::find_by_id(b.event_id)
+        .one(ctx.db.get_ref())
+        .await?
+        .ok_or_else(|| AppError::NotFound(format!("Event {} not found", b.event_id)))?;
+    if event.r#type != crate::entity::sea_orm_active_enums::EventType::AwdTeam {
+        return Err(AppError::BadRequest(format!(
+            "Event {} is not an AWD team Event",
+            event.id
+        )));
+    }
+    let event_id = event.id;
 
     // Initialize crypto for token encryption
-    let crypto =
-        AwdCrypto::from_env_secret().map_err(|e| AppError::Internal(e.to_string()))?;
+    let crypto = AwdCrypto::from_env_secret().map_err(|e| AppError::Internal(e.to_string()))?;
 
     // Generate and encrypt event secret
     let event_secret = AwdCrypto::generate_event_secret();
@@ -80,12 +91,15 @@ pub async fn create_awd_event(
         ..Default::default()
     };
 
-    let inserted = model
-        .insert(ctx.db.get_ref())
+    let txn = ctx.db.begin().await?;
+    model
+        .insert(&txn)
         .await
         .map_err(|e| AppError::Database(e.to_string()))?;
+    schedule_auto_precheck(&txn, event_id, event.start_time, chrono::Utc::now()).await?;
+    txn.commit().await?;
 
-    UniResponse::ok(inserted.id.into()).into()
+    UniResponse::ok(event_id.into()).into()
 }
 
 /// POST /api/admin/events/{event_id}/awd/start
@@ -440,8 +454,7 @@ pub async fn rotate_tokens(
     let event_id = path.into_inner();
 
     // Initialize crypto
-    let crypto =
-        AwdCrypto::from_env_secret().map_err(|e| AppError::Internal(e.to_string()))?;
+    let crypto = AwdCrypto::from_env_secret().map_err(|e| AppError::Internal(e.to_string()))?;
 
     // Generate new tokens
     let fs_token = AwdCrypto::generate_token();
